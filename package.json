@@ -1,0 +1,25 @@
+{
+  "name": "teams-caption-bot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Phase 1: join a Teams meeting as a guest and capture live captions",
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "snapshot": "tsx src/index.ts --snapshot-only --debug",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "playwright": "^1.65.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}
