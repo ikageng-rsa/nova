@@ -185,6 +185,10 @@ export class WakeListener {
     if (now - p.lastAt > wait) this.finish(now);
   }
 
+  addContext(line: CommittedLine): void {
+    this.remember(line);
+  }
+
   flush(): void {
     if (this.pending) this.finish(Date.now());
   }

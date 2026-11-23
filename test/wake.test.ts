@@ -165,6 +165,21 @@ test('context holds the lines before the wake word', () => {
   assert.deepEqual(out[0].context.map((c) => c.text), ['one', 'two']);
 });
 
+test("the bot's own replies added with addContext appear in the next request's context", () => {
+  const { l, out } = listener();
+  l.onLine(line('A', 'Agentel, summarise'), 0);
+  l.flush();
+  l.addContext(line('Nova', 'So far: greetings only.'));
+  l.addContext(line('Nova', 'Agentel here, ready.'));
+  l.onLine(line('A', 'Agentel, expand on that'), 10_000);
+  l.flush();
+  assert.equal(out.length, 1 + 1);
+  assert.deepEqual(out[1].context.map((c) => `${c.speaker}: ${c.text}`).slice(-2), [
+    'Nova: So far: greetings only.',
+    'Nova: Agentel here, ready.',
+  ]);
+});
+
 test('cooldown ignores a repeat wake from the same speaker', () => {
   const { l, out } = listener();
   l.onLine(line('A', 'Agentel, first'), 0);

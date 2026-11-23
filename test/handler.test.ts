@@ -19,7 +19,10 @@ const req: WakeRequest = {
   request: "what's on the agenda?",
   matched: 'agent tell',
   ts: '2026-11-23T20:54:08.821Z',
-  context: [{ speaker: 'Kabelo Ndlovu', text: 'We should fix production.', ts: '2026-11-23T20:53:00.000Z' }],
+  context: [
+    { speaker: 'Kabelo Ndlovu', text: 'We should fix production.', ts: '2026-11-23T20:53:00.000Z' },
+    { speaker: 'Nova', text: 'Kabelo said production needs a fix.', ts: '2026-11-23T20:53:30.000Z' },
+  ],
 };
 
 async function withServer(handler: (body: N8nPayload, raw: IncomingMessage) => [number, string, number?]) {
@@ -45,7 +48,7 @@ test('N8nHandler posts the payload and returns the reply', async () => {
     return [200, '{"reply":"Item 1 is the production fix."}'];
   });
   try {
-    const h = new N8nHandler({ url: s.url, token: 'secret', timeoutMs: 5000, meeting: 'test' });
+    const h = new N8nHandler({ url: s.url, token: 'secret', timeoutMs: 5000, meeting: 'test', botName: 'Nova' });
     assert.equal(await h.handle(req), 'Item 1 is the production fix.');
     assert.deepEqual(seen, {
       meeting: 'test',
@@ -53,7 +56,10 @@ test('N8nHandler posts the payload and returns the reply', async () => {
       request: "what's on the agenda?",
       heard: 'agent tell',
       ts: '2026-11-23T20:54:08.821Z',
-      context: ['Kabelo Ndlovu: We should fix production.'],
+      context: [
+        'Kabelo Ndlovu: We should fix production.',
+        'Nova (you, earlier chat reply): Kabelo said production needs a fix.',
+      ],
     });
     assert.equal(token, 'secret');
   } finally {
@@ -64,7 +70,7 @@ test('N8nHandler posts the payload and returns the reply', async () => {
 test('N8nHandler failures carry a note for the chat', async () => {
   const s = await withServer(() => [500, '{"message":"boom"}']);
   try {
-    const h = new N8nHandler({ url: s.url, token: '', timeoutMs: 5000, meeting: 'test' });
+    const h = new N8nHandler({ url: s.url, token: '', timeoutMs: 5000, meeting: 'test', botName: 'Nova' });
     await assert.rejects(h.handle(req), (e: Error & { userNote?: string }) => {
       assert.match(e.message, /HTTP 500/);
       assert.match(e.userNote ?? '', /couldn't get an answer/);
@@ -78,7 +84,7 @@ test('N8nHandler failures carry a note for the chat', async () => {
 test('N8nHandler times out', async () => {
   const s = await withServer(() => [200, '{"reply":"late"}', 1500]);
   try {
-    const h = new N8nHandler({ url: s.url, token: '', timeoutMs: 300, meeting: 'test' });
+    const h = new N8nHandler({ url: s.url, token: '', timeoutMs: 300, meeting: 'test', botName: 'Nova' });
     await assert.rejects(h.handle(req), /no answer within 0.3s/);
   } finally {
     await s.close();

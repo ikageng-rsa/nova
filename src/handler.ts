@@ -17,6 +17,7 @@ export interface N8nOptions {
   token: string;
   timeoutMs: number;
   meeting: string;
+  botName: string;
 }
 
 export interface N8nPayload {
@@ -39,7 +40,9 @@ export class N8nHandler implements RequestHandler {
       request: req.request,
       heard: req.matched,
       ts: req.ts,
-      context: req.context.map((l) => `${l.speaker}: ${l.text}`),
+      context: req.context.map((l) =>
+        l.speaker === this.opts.botName ? `${l.speaker} (you, earlier chat reply): ${l.text}` : `${l.speaker}: ${l.text}`,
+      ),
     };
     try {
       const res = await fetch(this.opts.url, {

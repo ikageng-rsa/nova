@@ -5,7 +5,7 @@ const [request = "what's on the agenda?", speaker = 'Test Speaker'] = process.ar
 const cfg = loadConfig([]);
 const handler: RequestHandler =
   cfg.handler === 'n8n'
-    ? new N8nHandler({ url: cfg.n8n.url, token: cfg.n8n.token, timeoutMs: cfg.n8n.timeoutMs, meeting: cfg.meetingSlug })
+    ? new N8nHandler({ url: cfg.n8n.url, token: cfg.n8n.token, timeoutMs: cfg.n8n.timeoutMs, meeting: cfg.meetingSlug, botName: cfg.botName })
     : new AckHandler();
 const t = Date.now();
 try {

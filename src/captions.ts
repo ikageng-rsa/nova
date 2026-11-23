@@ -178,7 +178,7 @@ export class JsonlWriter {
     const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     this.path = pathJoin(dir, `${date}-${slug}.jsonl`);
   }
-  write(line: CommittedLine): void {
+  write(line: CommittedLine & { source?: 'chat' }): void {
     appendFileSync(this.path, JSON.stringify(line) + '\n');
   }
 }

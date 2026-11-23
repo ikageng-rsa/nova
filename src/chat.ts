@@ -15,6 +15,7 @@ export class ChatSender {
   constructor(
     private readonly page: Page,
     private readonly cfg: Config,
+    private readonly onSent?: (text: string, at: Date) => void,
   ) {}
 
   post(text: string): void {
@@ -37,6 +38,7 @@ export class ChatSender {
         const ok = await this.send(text);
         this.lastSentAt = Date.now();
         log.info(`chat ${ok ? 'sent' : 'FAILED'}: ${JSON.stringify(text)}`);
+        if (ok) this.onSent?.(text, new Date());
       }
     } finally {
       this.busy = false;

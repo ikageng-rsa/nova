@@ -211,7 +211,8 @@ async function main(): Promise<number> {
       return EXIT.OK;
     }
 
-    const chat = new ChatSender(page, cfg);
+    let onReplySent: (text: string, at: Date) => void = () => {};
+    const chat = new ChatSender(page, cfg, (text, at) => onReplySent(text, at));
 
     if (cfg.chatDiscover) {
       await discoverChat(page, cfg, 'before-open');
@@ -232,7 +233,7 @@ async function main(): Promise<number> {
     const wakeLog = writer.path.replace(/\.jsonl$/, '.wake.jsonl');
     const handler: RequestHandler =
       cfg.handler === 'n8n'
-        ? new N8nHandler({ url: cfg.n8n.url, token: cfg.n8n.token, timeoutMs: cfg.n8n.timeoutMs, meeting: cfg.meetingSlug })
+        ? new N8nHandler({ url: cfg.n8n.url, token: cfg.n8n.token, timeoutMs: cfg.n8n.timeoutMs, meeting: cfg.meetingSlug, botName: cfg.botName })
         : new AckHandler();
     if (cfg.handler === 'n8n') log.info(`n8n handler: ${new URL(cfg.n8n.url).origin}${new URL(cfg.n8n.url).pathname} (timeout ${cfg.n8n.timeoutMs / 1000}s)`);
     log.info(`writing committed lines to ${writer.path}`);
@@ -262,6 +263,12 @@ async function main(): Promise<number> {
       wakeTimer = setInterval(() => wake?.tick(Date.now()), 500);
       log.info(`wake word on: ${cfg.wake.words.join(', ')} (+${cfg.wake.variants.length} variants), handler "${handler.name}", chat replies ${cfg.chatReplies ? 'on' : 'off'}`);
     }
+
+    onReplySent = (text, at) => {
+      const line = { speaker: cfg.botName, text, ts: at.toISOString() };
+      writer.write({ ...line, source: 'chat' });
+      wake?.addContext(line);
+    };
 
     let lines = 0;
     capture = new CaptionCapture(page, cfg, {
