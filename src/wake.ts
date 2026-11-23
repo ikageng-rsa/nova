@@ -30,6 +30,9 @@ export function levenshtein(a: string, b: string): number {
 }
 
 const MAX_WINDOW = 3;
+const SHORT_WORD = 6;
+
+const endsSentence = (tok: string) => /[.!?]["')\]]*$/.test(tok);
 
 export function detectWake(text: string, cfg: WakeConfig): WakeHit | null {
   const raw = text.trim().split(/\s+/).filter(Boolean);
@@ -38,43 +41,71 @@ export function detectWake(text: string, cfg: WakeConfig): WakeHit | null {
   const words = cfg.words.map((w) => normalize(w).replace(/ /g, ''));
   const fillers = new Set(cfg.fillers.map((f) => normalize(f)));
 
-  let starts: number[];
-  if (cfg.requireStart) {
-    starts = [];
-    let lead = 0;
-    for (let i = 0; i < norm.length; i++) {
-      if (norm[i] === '' || fillers.has(norm[i])) continue;
-      starts.push(i);
-      if (++lead > cfg.maxLeadWords) break;
-    }
-  } else {
-    starts = norm.map((_, i) => i);
-  }
-
-  for (const s of starts) {
+  const matchAt = (s: number, maxLen = MAX_WINDOW): { len: number; dist: number } | null => {
     let best: { len: number; dist: number } | null = null;
-    for (let len = 1; len <= MAX_WINDOW && s + len <= norm.length; len++) {
+    for (let len = 1; len <= maxLen && s + len <= norm.length; len++) {
       const slice = norm.slice(s, s + len).filter(Boolean);
       if (!slice.length) continue;
       const spaced = slice.join(' ');
       const joined = slice.join('');
       let dist = variants.has(spaced) ? 0 : Infinity;
       for (const w of words) {
-        if (Math.abs(joined.length - w.length) > cfg.maxDistance) continue;
-        dist = Math.min(dist, levenshtein(joined, w));
+        const allowed = w.length < SHORT_WORD ? 0 : cfg.maxDistance;
+        if (Math.abs(joined.length - w.length) > allowed) continue;
+        const d = levenshtein(joined, w);
+        if (d <= allowed) dist = Math.min(dist, d);
       }
-      if (dist <= cfg.maxDistance && (!best || dist < best.dist || (dist === best.dist && len > best.len))) {
+      if (dist !== Infinity && (!best || dist < best.dist || (dist === best.dist && len > best.len))) {
         best = { len, dist };
       }
     }
-    if (best) {
-      const matched = raw.slice(s, s + best.len).join(' ').replace(/[^\p{L}\p{N}]+$/u, '');
-      const rest = raw
-        .slice(s + best.len)
-        .join(' ')
-        .replace(/^[^\p{L}\p{N}]+/u, '')
-        .trim();
-      return { matched, rest };
+    return best;
+  };
+  const clean = (s: string) => s.replace(/^[^\p{L}\p{N}]+/u, '').trim();
+  const hitAt = (s: number, len: number): WakeHit => ({
+    matched: raw.slice(s, s + len).join(' ').replace(/[^\p{L}\p{N}]+$/u, ''),
+    rest: clean(raw.slice(s + len).join(' ')),
+  });
+
+  if (!cfg.requireStart) {
+    for (let s = 0; s < norm.length; s++) {
+      const m = matchAt(s);
+      if (m) return hitAt(s, m.len);
+    }
+    return null;
+  }
+
+  const sentenceStarts = [0];
+  for (let i = 0; i < raw.length - 1; i++) if (endsSentence(raw[i])) sentenceStarts.push(i + 1);
+
+  for (const start of sentenceStarts) {
+    let lead = 0;
+    for (let i = start; i < norm.length; i++) {
+      if (norm[i] === '' || fillers.has(norm[i])) continue;
+      const m = matchAt(i);
+      if (m) return hitAt(i, m.len);
+      if (++lead > cfg.maxLeadWords) break;
+      if (endsSentence(raw[i])) break;
+    }
+  }
+
+  const bounds = [...sentenceStarts, raw.length];
+  for (let k = 0; k < bounds.length - 1; k++) {
+    const from = bounds[k];
+    const to = bounds[k + 1];
+    if (!/\?["')\]]*$/.test(raw[to - 1] ?? '')) continue;
+    for (let len = 1; len <= MAX_WINDOW && to - len > from; len++) {
+      const s = to - len;
+      const m = matchAt(s, len);
+      if (m && m.len === len) {
+        const before = raw.slice(from, s).join(' ').replace(/[,;:\s]+$/u, '');
+        if (normalize(before)) {
+          return {
+            matched: raw.slice(s, to).join(' ').replace(/[^\p{L}\p{N}]+$/u, ''),
+            rest: clean(`${before}? ${raw.slice(to).join(' ')}`),
+          };
+        }
+      }
     }
   }
   return null;

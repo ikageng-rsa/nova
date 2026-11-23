@@ -5,7 +5,7 @@ import type { CommittedLine } from '../src/captions';
 
 const cfg: WakeConfig = {
   words: ['agentel'],
-  variants: ['agent l', 'agent el', 'agent tell', 'agent hell', 'agentil'],
+  variants: ['agent l', 'agent el', 'agent tell', 'agent hell', 'agentil', 'jentel', 'gentel'],
   maxDistance: 1,
   requireStart: true,
   fillers: ['hey', 'hi', 'ok', 'okay', 'so', 'um', 'uh'],
@@ -37,6 +37,39 @@ test('real Phase 2 live captions of "Hey Agentel ..."', () => {
     rest: 'Do you have any other questions before we close off?',
   });
   assert.equal(detectWake('But hey, get rude.', cfg), null);
+});
+
+test('Phase 3 live captions: wake word mid-line, at the end of a question, and "Jentel"', () => {
+  assert.deepEqual(detectWake('If this thing will work. Hey, agent, tell how are you this morning?', cfg), {
+    matched: 'agent, tell',
+    rest: 'how are you this morning?',
+  });
+  assert.deepEqual(detectWake('Shall we begin agentel?', cfg), { matched: 'agentel', rest: 'Shall we begin?' });
+  assert.deepEqual(detectWake('Shall we begin, Agentel?', cfg), { matched: 'Agentel', rest: 'Shall we begin?' });
+  assert.deepEqual(detectWake('Hey, Jentel, shall we begin?', cfg), { matched: 'Jentel', rest: 'shall we begin?' });
+  assert.deepEqual(detectWake('Hey, agent. Tell shall we begin?', cfg), { matched: 'agent. Tell', rest: 'shall we begin?' });
+});
+
+test('mid-line and end-of-question rules keep rejecting mentions', () => {
+  assert.equal(detectWake("I'm testing agent L.", cfg), null);
+  assert.equal(detectWake('That is done. I was testing agent L earlier.', cfg), null);
+  assert.deepEqual(detectWake('Agentel?', cfg), { matched: 'Agentel', rest: '' });
+  assert.equal(detectWake('We tested it. Then agents took over.', cfg), null);
+});
+
+test('Nova: short wake word must match exactly', () => {
+  const nova: WakeConfig = { ...cfg, words: ['nova'], variants: [] };
+  assert.deepEqual(detectWake('Hey Nova, summarise the last five minutes.', nova), {
+    matched: 'Nova',
+    rest: 'summarise the last five minutes.',
+  });
+  assert.deepEqual(detectWake('Nova what is on the agenda?', nova), { matched: 'Nova', rest: 'what is on the agenda?' });
+  assert.deepEqual(detectWake('Shall we begin, Nova?', nova), { matched: 'Nova', rest: 'Shall we begin?' });
+  assert.deepEqual(detectWake('That works. Nova, take a note.', nova), { matched: 'Nova', rest: 'take a note.' });
+  assert.equal(detectWake('Now, a quick update from the team.', nova), null);
+  assert.equal(detectWake('Novo Nordisk called.', nova), null);
+  assert.equal(detectWake('Nora, can you share your screen?', nova), null);
+  assert.equal(detectWake('We moved it to the Nova Scotia office.', nova), null);
 });
 
 test('one lead-in word is allowed, two are not', () => {

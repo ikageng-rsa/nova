@@ -1,0 +1,86 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer, type IncomingMessage } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { N8nHandler, parseReply, type N8nPayload } from '../src/handler';
+import type { WakeRequest } from '../src/wake';
+
+test('parseReply accepts the shapes n8n can return', () => {
+  assert.equal(parseReply('{"reply":"Hi there"}'), 'Hi there');
+  assert.equal(parseReply('[{"reply":"From items"}]'), 'From items');
+  assert.equal(parseReply('{"output":"Agent node output"}'), 'Agent node output');
+  assert.equal(parseReply('plain text answer'), 'plain text answer');
+  assert.equal(parseReply(''), '');
+  assert.equal(parseReply('{"reply":""}'), '');
+});
+
+const req: WakeRequest = {
+  speaker: 'Sam Naidoo',
+  request: "what's on the agenda?",
+  matched: 'agent tell',
+  ts: '2026-11-23T20:54:08.821Z',
+  context: [{ speaker: 'Kabelo Ndlovu', text: 'We should fix production.', ts: '2026-11-23T20:53:00.000Z' }],
+};
+
+async function withServer(handler: (body: N8nPayload, raw: IncomingMessage) => [number, string, number?]) {
+  const server = createServer((r, res) => {
+    let data = '';
+    r.on('data', (c) => (data += c));
+    r.on('end', () => {
+      const [status, body, delay] = handler(JSON.parse(data), r);
+      setTimeout(() => res.writeHead(status, { 'content-type': 'application/json' }).end(body), delay ?? 0);
+    });
+  });
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/webhook/agentel`;
+  return { url, close: () => new Promise<void>((ok) => server.close(() => ok())) };
+}
+
+test('N8nHandler posts the payload and returns the reply', async () => {
+  let seen: N8nPayload | null = null;
+  let token: string | undefined;
+  const s = await withServer((body, raw) => {
+    seen = body;
+    token = raw.headers['x-bot-token'] as string | undefined;
+    return [200, '{"reply":"Item 1 is the production fix."}'];
+  });
+  try {
+    const h = new N8nHandler({ url: s.url, token: 'secret', timeoutMs: 5000, meeting: 'test' });
+    assert.equal(await h.handle(req), 'Item 1 is the production fix.');
+    assert.deepEqual(seen, {
+      meeting: 'test',
+      speaker: 'Sam Naidoo',
+      request: "what's on the agenda?",
+      heard: 'agent tell',
+      ts: '2026-11-23T20:54:08.821Z',
+      context: ['Kabelo Ndlovu: We should fix production.'],
+    });
+    assert.equal(token, 'secret');
+  } finally {
+    await s.close();
+  }
+});
+
+test('N8nHandler failures carry a note for the chat', async () => {
+  const s = await withServer(() => [500, '{"message":"boom"}']);
+  try {
+    const h = new N8nHandler({ url: s.url, token: '', timeoutMs: 5000, meeting: 'test' });
+    await assert.rejects(h.handle(req), (e: Error & { userNote?: string }) => {
+      assert.match(e.message, /HTTP 500/);
+      assert.match(e.userNote ?? '', /couldn't get an answer/);
+      return true;
+    });
+  } finally {
+    await s.close();
+  }
+});
+
+test('N8nHandler times out', async () => {
+  const s = await withServer(() => [200, '{"reply":"late"}', 1500]);
+  try {
+    const h = new N8nHandler({ url: s.url, token: '', timeoutMs: 300, meeting: 'test' });
+    await assert.rejects(h.handle(req), /no answer within 0.3s/);
+  } finally {
+    await s.close();
+  }
+});

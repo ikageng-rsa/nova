@@ -6,7 +6,7 @@ import { log, setDebug } from './log';
 import { selectors } from './selectors';
 import { CaptionCapture, JsonlWriter } from './captions';
 import { ChatSender, discoverChat } from './chat';
-import { AckHandler, type RequestHandler } from './handler';
+import { AckHandler, N8nHandler, type RequestHandler } from './handler';
 import { WakeListener } from './wake';
 import { appendFileSync } from 'node:fs';
 import {
@@ -218,7 +218,7 @@ async function main(): Promise<number> {
       const open = await chat.ensureOpen();
       await discoverChat(page, cfg, open ? 'open' : 'open-failed');
       if (open) {
-        chat.post('Agentel is connected (test message)');
+        chat.post(`${cfg.botName} is connected (test message)`);
         await sleep(15_000);
         await discoverChat(page, cfg, 'after-send');
       } else {
@@ -230,7 +230,11 @@ async function main(): Promise<number> {
 
     const writer = new JsonlWriter(cfg.outputDir, cfg.meetingSlug);
     const wakeLog = writer.path.replace(/\.jsonl$/, '.wake.jsonl');
-    const handler: RequestHandler = new AckHandler();
+    const handler: RequestHandler =
+      cfg.handler === 'n8n'
+        ? new N8nHandler({ url: cfg.n8n.url, token: cfg.n8n.token, timeoutMs: cfg.n8n.timeoutMs, meeting: cfg.meetingSlug })
+        : new AckHandler();
+    if (cfg.handler === 'n8n') log.info(`n8n handler: ${new URL(cfg.n8n.url).origin}${new URL(cfg.n8n.url).pathname} (timeout ${cfg.n8n.timeoutMs / 1000}s)`);
     log.info(`writing committed lines to ${writer.path}`);
 
     let wake: WakeListener | null = null;
@@ -249,7 +253,10 @@ async function main(): Promise<number> {
               if (cfg.chatReplies) chat.post(reply);
               else log.info(`reply (chat disabled): ${reply}`);
             })
-            .catch((e) => log.warn(`handler "${handler.name}" failed: ${(e as Error).message}`));
+            .catch((e: Error & { userNote?: string }) => {
+              log.warn(`handler "${handler.name}" failed: ${e.message}`);
+              if (e.userNote && cfg.chatReplies) chat.post(e.userNote);
+            });
         },
       });
       wakeTimer = setInterval(() => wake?.tick(Date.now()), 500);

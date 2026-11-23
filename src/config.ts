@@ -43,6 +43,8 @@ export interface Config {
     contextLines: number;
     allowSpeakers: string[];
   };
+  handler: 'ack' | 'n8n';
+  n8n: { url: string; token: string; timeoutMs: number };
   chatReplies: boolean;
   chatMinGapMs: number;
   chatOpenTimeoutMs: number;
@@ -52,6 +54,18 @@ function list(name: string, def: string[]): string[] {
   const v = process.env[name];
   if (v === undefined) return def;
   return v.split(',').map((s) => s.trim()).filter(Boolean);
+}
+
+function resolveHandler(): 'ack' | 'n8n' {
+  const h = (process.env.HANDLER ?? '').trim().toLowerCase();
+  const hasUrl = !!(process.env.N8N_WEBHOOK_URL ?? '').trim();
+  if (h === 'n8n') {
+    if (!hasUrl) throw new Error('HANDLER=n8n needs N8N_WEBHOOK_URL');
+    return 'n8n';
+  }
+  if (h === 'ack') return 'ack';
+  if (h) throw new Error(`HANDLER must be ack|n8n, got "${h}"`);
+  return hasUrl ? 'n8n' : 'ack';
 }
 
 function bool(name: string, def: boolean): boolean {
@@ -111,7 +125,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): Config {
   }
 
   const name = (process.env.MEETING_NAME ?? '').trim();
-  const botNameRequested = (process.env.BOT_NAME ?? '').trim() || 'Agentel';
+  const botNameRequested = (process.env.BOT_NAME ?? '').trim() || 'Nova';
   const botName = sanitizeDisplayName(botNameRequested);
   if (!botName) throw new Error(`BOT_NAME "${botNameRequested}" has no characters Teams allows`);
   return {
@@ -142,8 +156,8 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): Config {
     outputDir: 'output',
     wake: {
       enabled: bool('WAKE_ENABLED', true),
-      words: list('WAKE_WORDS', ['agentel']),
-      variants: list('WAKE_VARIANTS', ['agent l', 'agent el', 'agent tell', 'agent hell', 'agentil']),
+      words: list('WAKE_WORDS', ['nova']),
+      variants: list('WAKE_VARIANTS', []),
       maxDistance: num('WAKE_MAX_DISTANCE', 1),
       requireStart: bool('WAKE_REQUIRE_START', true),
       fillers: list('WAKE_FILLERS', ['hey', 'hi', 'ok', 'okay', 'so', 'um', 'uh']),
@@ -153,6 +167,12 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): Config {
       cooldownMs: num('WAKE_COOLDOWN_MS', 5000),
       contextLines: num('WAKE_CONTEXT_LINES', 20),
       allowSpeakers: list('WAKE_ALLOW_SPEAKERS', []),
+    },
+    handler: resolveHandler(),
+    n8n: {
+      url: (process.env.N8N_WEBHOOK_URL ?? '').trim(),
+      token: (process.env.N8N_WEBHOOK_TOKEN ?? '').trim(),
+      timeoutMs: num('N8N_TIMEOUT_S', 60) * 1000,
     },
     chatReplies: bool('CHAT_REPLIES', true),
     chatMinGapMs: num('CHAT_MIN_GAP_MS', 3000),
