@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "start": "tsx src/index.ts",
+    "serve": "tsx src/index.ts --serve",
     "snapshot": "tsx src/index.ts --snapshot-only --debug",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts"

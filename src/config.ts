@@ -8,6 +8,9 @@ export interface Config {
   botName: string;
   botNameRequested: string;
   meetingSlug: string;
+  serve: boolean;
+  service: { host: string; port: number; token: string; maxSessions: number };
+  sessionEnded: { url: string; token: string; timeoutMs: number; attempts: number; retryDelayMs: number };
   userAgent: string;
   headless: boolean;
   debug: boolean;
@@ -104,19 +107,26 @@ function deriveSlug(url: string): string {
 
 export function loadConfig(argv: string[] = process.argv.slice(2)): Config {
   const flags = new Set(argv);
-  const known = ['--headless', '--debug', '--snapshot-only', '--chat-discover', '--help'];
+  const known = ['--headless', '--debug', '--snapshot-only', '--chat-discover', '--serve', '--help'];
   for (const f of flags) if (!known.includes(f)) throw new Error(`Unknown flag ${f}. Known: ${known.join(' ')}`);
   if (flags.has('--help')) {
-    console.log('Usage: npm start -- [--headless] [--debug] [--snapshot-only] [--chat-discover]\nSettings come from .env (see .env.example).');
+    console.log(
+      'Usage:\n  npm start -- [--headless] [--debug] [--snapshot-only] [--chat-discover]   join MEETING_URL once\n' +
+        '  npm run serve -- [--headless] [--debug]                                  run the join service (POST /join)\n' +
+        'Settings come from .env (see .env.example).',
+    );
     process.exit(0);
   }
+  const serve = flags.has('--serve');
 
   const meetingUrl = (process.env.MEETING_URL ?? '').trim();
-  if (!meetingUrl) throw new Error('MEETING_URL is not set. Copy .env.example to .env and paste the meeting link.');
-  try {
-    new URL(meetingUrl);
-  } catch {
-    throw new Error('MEETING_URL is not a valid URL.');
+  if (!meetingUrl && !serve) throw new Error('MEETING_URL is not set. Copy .env.example to .env and paste the meeting link.');
+  if (meetingUrl) {
+    try {
+      new URL(meetingUrl);
+    } catch {
+      throw new Error('MEETING_URL is not a valid URL.');
+    }
   }
 
   const healthAction = (process.env.HEALTH_ACTION ?? 'warn').trim() as HealthAction;
@@ -132,7 +142,21 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): Config {
     meetingUrl,
     botName,
     botNameRequested,
-    meetingSlug: name ? slugify(name) : deriveSlug(meetingUrl),
+    meetingSlug: name ? slugify(name) : meetingUrl ? deriveSlug(meetingUrl) : 'meeting',
+    serve,
+    service: {
+      host: (process.env.SERVICE_HOST ?? '').trim() || '127.0.0.1',
+      port: num('SERVICE_PORT', 7777),
+      token: (process.env.SERVICE_TOKEN ?? '').trim(),
+      maxSessions: Math.max(1, num('MAX_SESSIONS', 2)),
+    },
+    sessionEnded: {
+      url: (process.env.N8N_SESSION_ENDED_URL ?? '').trim(),
+      token: (process.env.N8N_WEBHOOK_TOKEN ?? '').trim(),
+      timeoutMs: num('N8N_SESSION_ENDED_TIMEOUT_S', 30) * 1000,
+      attempts: Math.max(1, num('N8N_SESSION_ENDED_ATTEMPTS', 3)),
+      retryDelayMs: num('N8N_SESSION_ENDED_RETRY_S', 10) * 1000,
+    },
     userAgent: (process.env.USER_AGENT ?? '').trim() || DEFAULT_USER_AGENT,
     headless: flags.has('--headless'),
     debug: flags.has('--debug'),
