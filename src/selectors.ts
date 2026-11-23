@@ -129,6 +129,24 @@ export const selectors = {
     openMenu: ['[role="menu"]:not([data-tid="only-videos-wrapper"])'],
   },
 
+  chat: {
+    openButton: ['#chat-button', 'button[data-tid="chat-button"]', 'button[aria-label="Chat"]', 'button[aria-label^="Chat" i]'],
+    compose: [
+      '[data-tid="ckeditor"][contenteditable="true"]',
+      '[data-tid="ckeditor"] [contenteditable="true"]',
+      'div[contenteditable="true"][role="textbox"]',
+      'div[contenteditable="true"][aria-label*="message" i]',
+      'textarea[placeholder*="message" i]',
+    ],
+    sendButton: [
+      'button[data-tid="newMessageCommands-send"]',
+      'button[aria-label="Send"]',
+      'button[aria-label^="Send" i]',
+      'button[title^="Send" i]',
+    ],
+    disabledText: [/chat (is|has been) (disabled|turned off)/i, /you can't (send messages|chat)/i, /only .* can chat/i],
+  },
+
   captions: {
     dom: {
       placeholder: ['[data-tid="closed-caption-default-text"]'],

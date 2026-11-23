@@ -1,0 +1,150 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { detectWake, levenshtein, WakeListener, type WakeConfig, type WakeRequest } from '../src/wake';
+import type { CommittedLine } from '../src/captions';
+
+const cfg: WakeConfig = {
+  words: ['agentel'],
+  variants: ['agent l', 'agent el', 'agent tell', 'agent hell', 'agentil'],
+  maxDistance: 1,
+  requireStart: true,
+  fillers: ['hey', 'hi', 'ok', 'okay', 'so', 'um', 'uh'],
+  maxLeadWords: 1,
+};
+
+test('levenshtein basics', () => {
+  assert.equal(levenshtein('agentel', 'agentel'), 0);
+  assert.equal(levenshtein('agentl', 'agentel'), 1);
+  assert.equal(levenshtein('agent', 'agentel'), 2);
+});
+
+test('triggers on the wake word and its observed mis-hearing', () => {
+  assert.deepEqual(detectWake("Agentel, what's on the agenda?", cfg), { matched: 'Agentel', rest: "what's on the agenda?" });
+  assert.deepEqual(detectWake("Agent L what's on the agenda?", cfg), { matched: 'Agent L', rest: "what's on the agenda?" });
+  assert.deepEqual(detectWake('Hey Agentel, summarise the call.', cfg), { matched: 'Agentel', rest: 'summarise the call.' });
+  assert.deepEqual(detectWake('Agent tell, who spoke last?', cfg), { matched: 'Agent tell', rest: 'who spoke last?' });
+  assert.deepEqual(detectWake('Agentil. Take a note.', cfg), { matched: 'Agentil', rest: 'Take a note.' });
+});
+
+test('real Phase 2 live captions of "Hey Agentel ..."', () => {
+  assert.deepEqual(detectWake('Hey, agent. Tell do you have any other questions before we close off?', cfg), {
+    matched: 'agent. Tell',
+    rest: 'do you have any other questions before we close off?',
+  });
+  assert.deepEqual(detectWake('Hey agent tell.', cfg), { matched: 'agent tell', rest: '' });
+  assert.deepEqual(detectWake('Very agental. Do you have any other questions before we close off?', cfg), {
+    matched: 'agental',
+    rest: 'Do you have any other questions before we close off?',
+  });
+  assert.equal(detectWake('But hey, get rude.', cfg), null);
+});
+
+test('one lead-in word is allowed, two are not', () => {
+  assert.notEqual(detectWake('So Agentel, recap please', cfg), null);
+  assert.notEqual(detectWake('Right, Agentel, recap please', cfg), null);
+  assert.equal(detectWake('Right now Agentel recap please', cfg), null);
+  assert.equal(detectWake('Right, Agentel', { ...cfg, maxLeadWords: 0 }), null);
+});
+
+test('does not trigger mid-sentence or on near words (real Phase 1 lines)', () => {
+  assert.equal(detectWake("I'm testing agent L", cfg), null);
+  assert.equal(detectWake("I'm testing agent L.", cfg), null);
+  assert.equal(detectWake('just put agents in this thing then GGG is not working', cfg), null);
+  assert.equal(detectWake('Agent Smith said no.', cfg), null);
+  assert.equal(detectWake('Agents are everywhere.', cfg), null);
+  assert.equal(detectWake('Urgent, tell me later.', cfg), null);
+  assert.equal(detectWake('', cfg), null);
+});
+
+test('mid-sentence matching works when requireStart is off', () => {
+  const loose = { ...cfg, requireStart: false };
+  assert.deepEqual(detectWake("I'm testing agent L now", loose), { matched: 'agent L', rest: 'now' });
+});
+
+test('wake word alone gives an empty request', () => {
+  assert.deepEqual(detectWake('Agentel.', cfg), { matched: 'Agentel', rest: '' });
+});
+
+function listener(extra: Partial<ConstructorParameters<typeof WakeListener>[0]> = {}) {
+  const out: WakeRequest[] = [];
+  const l = new WakeListener({
+    ...cfg,
+    followMs: 4000,
+    emptyWaitMs: 8000,
+    cooldownMs: 5000,
+    contextLines: 3,
+    allowSpeakers: [],
+    onRequest: (r) => out.push(r),
+    ...extra,
+  });
+  return { l, out };
+}
+const line = (speaker: string, text: string, ts = '2026-11-23T19:00:00.000Z'): CommittedLine => ({ speaker, text, ts });
+
+test('request is emitted after the speaker stops', () => {
+  const { l, out } = listener();
+  l.onLine(line('A', "Agentel, what's on the agenda?"), 0);
+  l.tick(3000);
+  assert.equal(out.length, 0);
+  l.tick(4100);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].request, "what's on the agenda?");
+  assert.equal(out[0].speaker, 'A');
+});
+
+test('follow-on lines from the same speaker join the request (pause-split lines)', () => {
+  const { l, out } = listener();
+  l.onLine(line('A', 'Agentel, summarise'), 0);
+  l.onLine(line('A', 'the last five minutes'), 3000);
+  l.tick(7500);
+  assert.equal(out[0].request, 'summarise the last five minutes');
+});
+
+test('another speaker ends the request immediately', () => {
+  const { l, out } = listener();
+  l.onLine(line('A', 'Agentel, take a note'), 0);
+  l.onLine(line('B', 'yes please'), 500);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].request, 'take a note');
+});
+
+test('wake word alone waits for the next line', () => {
+  const { l, out } = listener();
+  l.onLine(line('A', 'Agentel.'), 0);
+  l.onLine(line('A', 'What did Kabelo say about production?'), 6000);
+  l.tick(11000);
+  assert.equal(out[0].request, 'What did Kabelo say about production?');
+});
+
+test('wake word alone with nothing after is dropped', () => {
+  const { l, out } = listener();
+  l.onLine(line('A', 'Agentel.'), 0);
+  l.tick(9000);
+  assert.equal(out.length, 0);
+});
+
+test('context holds the lines before the wake word', () => {
+  const { l, out } = listener();
+  l.onLine(line('B', 'one'), 0);
+  l.onLine(line('B', 'two'), 10);
+  l.onLine(line('A', 'Agentel, recap'), 20);
+  l.flush();
+  assert.deepEqual(out[0].context.map((c) => c.text), ['one', 'two']);
+});
+
+test('cooldown ignores a repeat wake from the same speaker', () => {
+  const { l, out } = listener();
+  l.onLine(line('A', 'Agentel, first'), 0);
+  l.onLine(line('B', 'ok'), 100);
+  l.onLine(line('A', 'Agentel, second'), 2000);
+  l.flush();
+  assert.deepEqual(out.map((r) => r.request), ['first']);
+});
+
+test('allow-list limits who can trigger', () => {
+  const { l, out } = listener({ allowSpeakers: ['Sam Naidoo'] });
+  l.onLine(line('Kabelo Ndlovu', 'Agentel, do this'), 0);
+  l.onLine(line('Sam Naidoo', 'Agentel, do that'), 100);
+  l.flush();
+  assert.deepEqual(out.map((r) => r.request), ['do that']);
+});

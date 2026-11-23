@@ -5,6 +5,10 @@ import { loadConfig, type Config } from './config';
 import { log, setDebug } from './log';
 import { selectors } from './selectors';
 import { CaptionCapture, JsonlWriter } from './captions';
+import { ChatSender, discoverChat } from './chat';
+import { AckHandler, type RequestHandler } from './handler';
+import { WakeListener } from './wake';
+import { appendFileSync } from 'node:fs';
 import {
   JoinError,
   detectState,
@@ -207,23 +211,73 @@ async function main(): Promise<number> {
       return EXIT.OK;
     }
 
+    const chat = new ChatSender(page, cfg);
+
+    if (cfg.chatDiscover) {
+      await discoverChat(page, cfg, 'before-open');
+      const open = await chat.ensureOpen();
+      await discoverChat(page, cfg, open ? 'open' : 'open-failed');
+      if (open) {
+        chat.post('Agentel is connected (test message)');
+        await sleep(15_000);
+        await discoverChat(page, cfg, 'after-send');
+      } else {
+        log.warn(`chat discovery: ${chat.unavailable}`);
+      }
+      await leaveMeeting(page);
+      return EXIT.OK;
+    }
+
     const writer = new JsonlWriter(cfg.outputDir, cfg.meetingSlug);
+    const wakeLog = writer.path.replace(/\.jsonl$/, '.wake.jsonl');
+    const handler: RequestHandler = new AckHandler();
     log.info(`writing committed lines to ${writer.path}`);
+
+    let wake: WakeListener | null = null;
+    let wakeTimer: NodeJS.Timeout | null = null;
+    if (cfg.wake.enabled) {
+      wake = new WakeListener({
+        ...cfg.wake,
+        onDebug: (m) => log.debug(`[wake] ${m}`),
+        onRequest: (req) => {
+          log.info(`WAKE from ${req.speaker} (heard "${req.matched}"): ${JSON.stringify(req.request)}`);
+          appendFileSync(wakeLog, JSON.stringify({ ...req, contextLines: req.context.length }) + '\n');
+          void handler
+            .handle(req)
+            .then((reply) => {
+              if (!reply) return;
+              if (cfg.chatReplies) chat.post(reply);
+              else log.info(`reply (chat disabled): ${reply}`);
+            })
+            .catch((e) => log.warn(`handler "${handler.name}" failed: ${(e as Error).message}`));
+        },
+      });
+      wakeTimer = setInterval(() => wake?.tick(Date.now()), 500);
+      log.info(`wake word on: ${cfg.wake.words.join(', ')} (+${cfg.wake.variants.length} variants), handler "${handler.name}", chat replies ${cfg.chatReplies ? 'on' : 'off'}`);
+    }
+
     let lines = 0;
     capture = new CaptionCapture(page, cfg, {
       onLine: (l) => {
         lines++;
         process.stdout.write(JSON.stringify(l) + '\n');
         writer.write(l);
+        wake?.onLine(l, Date.now());
       },
       reenableCaptions: () => enableCaptions(page, cfg),
     });
     await capture.start();
 
+    if (wake && cfg.chatReplies) {
+      void chat.ensureOpen().then((ok) => log.info(ok ? 'chat ready for replies' : `chat not available: ${chat.unavailable}`));
+    }
+
     const end = await watchMeeting(page, cfg);
     log.info(`meeting watch ended: ${end}`);
     await capture.stop();
     capture = null;
+    if (wakeTimer) clearInterval(wakeTimer);
+    wake?.flush();
     log.info(`${lines} line(s) committed to ${writer.path}`);
     if (end === 'STOP' || end === 'ALONE') await leaveMeeting(page);
     return EXIT.OK;

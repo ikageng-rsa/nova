@@ -12,6 +12,7 @@ export interface Config {
   headless: boolean;
   debug: boolean;
   snapshotOnly: boolean;
+  chatDiscover: boolean;
   snapshotSeconds: number;
   runSeconds: number;
   aloneTimeoutMs: number;
@@ -28,6 +29,35 @@ export interface Config {
   disableHttp2: boolean;
   debugDir: string;
   outputDir: string;
+  wake: {
+    enabled: boolean;
+    words: string[];
+    variants: string[];
+    maxDistance: number;
+    requireStart: boolean;
+    fillers: string[];
+    maxLeadWords: number;
+    followMs: number;
+    emptyWaitMs: number;
+    cooldownMs: number;
+    contextLines: number;
+    allowSpeakers: string[];
+  };
+  chatReplies: boolean;
+  chatMinGapMs: number;
+  chatOpenTimeoutMs: number;
+}
+
+function list(name: string, def: string[]): string[] {
+  const v = process.env[name];
+  if (v === undefined) return def;
+  return v.split(',').map((s) => s.trim()).filter(Boolean);
+}
+
+function bool(name: string, def: boolean): boolean {
+  const v = (process.env[name] ?? '').trim();
+  if (!v) return def;
+  return !/^(0|false|no|off)$/i.test(v);
 }
 
 export const DEFAULT_USER_AGENT =
@@ -60,10 +90,10 @@ function deriveSlug(url: string): string {
 
 export function loadConfig(argv: string[] = process.argv.slice(2)): Config {
   const flags = new Set(argv);
-  const known = ['--headless', '--debug', '--snapshot-only', '--help'];
+  const known = ['--headless', '--debug', '--snapshot-only', '--chat-discover', '--help'];
   for (const f of flags) if (!known.includes(f)) throw new Error(`Unknown flag ${f}. Known: ${known.join(' ')}`);
   if (flags.has('--help')) {
-    console.log('Usage: npm start -- [--headless] [--debug] [--snapshot-only]\nSettings come from .env (see .env.example).');
+    console.log('Usage: npm start -- [--headless] [--debug] [--snapshot-only] [--chat-discover]\nSettings come from .env (see .env.example).');
     process.exit(0);
   }
 
@@ -93,6 +123,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): Config {
     headless: flags.has('--headless'),
     debug: flags.has('--debug'),
     snapshotOnly: flags.has('--snapshot-only'),
+    chatDiscover: flags.has('--chat-discover'),
     snapshotSeconds: num('SNAPSHOT_SECONDS', 300),
     runSeconds: num('RUN_SECONDS', 0),
     aloneTimeoutMs: num('ALONE_TIMEOUT_S', 60) * 1000,
@@ -109,5 +140,22 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): Config {
     disableHttp2: !/^(0|false|no)$/i.test((process.env.DISABLE_HTTP2 ?? '').trim()),
     debugDir: 'debug',
     outputDir: 'output',
+    wake: {
+      enabled: bool('WAKE_ENABLED', true),
+      words: list('WAKE_WORDS', ['agentel']),
+      variants: list('WAKE_VARIANTS', ['agent l', 'agent el', 'agent tell', 'agent hell', 'agentil']),
+      maxDistance: num('WAKE_MAX_DISTANCE', 1),
+      requireStart: bool('WAKE_REQUIRE_START', true),
+      fillers: list('WAKE_FILLERS', ['hey', 'hi', 'ok', 'okay', 'so', 'um', 'uh']),
+      maxLeadWords: num('WAKE_MAX_LEAD_WORDS', 1),
+      followMs: num('WAKE_FOLLOW_MS', 4000),
+      emptyWaitMs: num('WAKE_EMPTY_WAIT_MS', 15000),
+      cooldownMs: num('WAKE_COOLDOWN_MS', 5000),
+      contextLines: num('WAKE_CONTEXT_LINES', 20),
+      allowSpeakers: list('WAKE_ALLOW_SPEAKERS', []),
+    },
+    chatReplies: bool('CHAT_REPLIES', true),
+    chatMinGapMs: num('CHAT_MIN_GAP_MS', 3000),
+    chatOpenTimeoutMs: num('CHAT_OPEN_TIMEOUT_S', 60) * 1000,
   };
 }
