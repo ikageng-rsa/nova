@@ -1,0 +1,98 @@
+{
+  "name": "Get document playbook",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "type",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "d0c0a1b2-0001-4c3d-8e5f-60718293a4b1",
+      "name": "Called by Nova",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=http://host.docker.internal:7777/playbooks/{{ encodeURIComponent(String($json.type || \"\").trim().toLowerCase()) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "playbook"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "d0c0a1b2-0002-4c3d-8e5f-60718293a4b2",
+      "name": "Fetch from the bot",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "WwopN0c608DpXot3",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const j = $input.first().json;\nif (typeof j.playbook === 'string' && j.playbook.trim()) return [{ json: { playbook: j.playbook } }];\nconst asked = $('Called by Nova').first().json.type;\nreturn [{ json: { playbook: 'No playbook for \"' + asked + '\". Available types: proposal, brs.' } }];"
+      },
+      "id": "d0c0a1b2-0003-4c3d-8e5f-60718293a4b3",
+      "name": "Playbook",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Called by Nova": {
+      "main": [
+        [
+          {
+            "node": "Fetch from the bot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch from the bot": {
+      "main": [
+        [
+          {
+            "node": "Playbook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
