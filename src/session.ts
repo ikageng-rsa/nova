@@ -9,7 +9,6 @@ import { CaptionCapture, JsonlWriter, type CommittedLine } from './captions';
 import { ChatSender, discoverChat } from './chat';
 import { AckHandler, N8nHandler, type RequestHandler } from './handler';
 import { WakeListener } from './wake';
-import { MeetingListener } from './listen';
 import {
   JoinError,
   detectState,
@@ -26,8 +25,6 @@ import {
 export interface MeetingMeta {
   meetingUrl: string;
   eventId?: string;
-  listen?: boolean;
-  documentType?: string;
 }
 
 export function shortHash(str: string): string {
@@ -147,8 +144,6 @@ export class MeetingSession {
     let capture: CaptionCapture | null = null;
     let wakeTimer: NodeJS.Timeout | null = null;
     let wake: WakeListener | null = null;
-    let listenTimer: NodeJS.Timeout | null = null;
-    let listener: MeetingListener | null = null;
     let writer: JsonlWriter | null = null;
     let wakeRequests = 0;
     let error: string | undefined;
@@ -225,7 +220,6 @@ export class MeetingSession {
             wakeRequests++;
             log.info(`[${this.id}] WAKE from ${req.speaker} (heard "${req.matched}"): ${JSON.stringify(req.request)}`);
             appendFileSync(wakeLog, JSON.stringify({ ...req, contextLines: req.context.length }) + '\n');
-            const release = listener?.hold();
             void handler
               .handle(req)
               .then((reply) => {
@@ -236,31 +230,12 @@ export class MeetingSession {
               .catch((e: Error & { userNote?: string }) => {
                 log.warn(`[${this.id}] handler "${handler.name}" failed: ${e.message}`);
                 if (e.userNote && cfg.chatReplies) chat.post(e.userNote);
-              })
-              .finally(() => release?.());
+              });
           },
         });
         wakeTimer = setInterval(() => wake?.tick(Date.now()), 500);
         log.info(
           `[${this.id}] wake word on: ${cfg.wake.words.join(', ')} (+${cfg.wake.variants.length} variants), handler "${handler.name}", chat replies ${cfg.chatReplies ? 'on' : 'off'}`,
-        );
-      }
-
-      if ((this.meta.listen ?? cfg.listen.enabled) && handler instanceof N8nHandler && cfg.chatReplies) {
-        const n8n = handler;
-        listener = new MeetingListener(
-          { ...cfg.listen, enabled: true },
-          Date.now(),
-          (c) => n8n.checkIn(c, this.meta.documentType),
-          (q) => {
-            log.info(`[${this.id}] LISTEN asks: ${q}`);
-            chat.post(q);
-          },
-        );
-        listenTimer = setInterval(() => void listener?.tick(Date.now()), 1000);
-        const l = cfg.listen;
-        log.info(
-          `[${this.id}] listening on: from ${l.firstAfterMs / 60000} min, every ${l.intervalMs / 1000}s at a ${l.pauseMs / 1000}s pause, up to ${l.maxQuestions} questions${this.meta.documentType ? `, ${this.meta.documentType} playbook` : ''}`,
         );
       }
 
@@ -271,7 +246,6 @@ export class MeetingSession {
         this.transcript.push(t);
         w.write(t);
         wake?.addContext(line);
-        listener?.addOwnLine(line);
       };
 
       capture = new CaptionCapture(page, cfg, {
@@ -280,7 +254,6 @@ export class MeetingSession {
           process.stdout.write(JSON.stringify(l) + '\n');
           w.write(l);
           wake?.onLine(l, Date.now());
-          listener?.onLine(l, Date.now());
         },
         reenableCaptions: () => enableCaptions(page, cfg),
       });
@@ -300,12 +273,6 @@ export class MeetingSession {
       if (wakeTimer) clearInterval(wakeTimer);
       wakeTimer = null;
       wake?.flush();
-      if (listenTimer) clearInterval(listenTimer);
-      listenTimer = null;
-      if (listener) {
-        const s = listener.stats;
-        log.info(`[${this.id}] listening: ${s.checks} check-ins, ${s.passes} quiet, ${s.questions} question(s) asked, ${s.errors} failed; ${listener.noted.length} noted question(s) left open`);
-      }
       log.info(`[${this.id}] ${this.transcript.length} line(s) committed to ${writer.path}`);
       if (endReason === 'STOP' || endReason === 'ALONE') await leaveMeeting(page);
     } catch (e) {
@@ -321,7 +288,6 @@ export class MeetingSession {
       if (browser) await dumpDebug(browser.page, cfg, 'error').catch(() => {});
     } finally {
       if (wakeTimer) clearInterval(wakeTimer);
-      if (listenTimer) clearInterval(listenTimer);
       if (capture) await capture.stop().catch(() => {});
       if (browser) {
         if (this.stopRequested && this.status === 'in_meeting') await leaveMeeting(browser.page);

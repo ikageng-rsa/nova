@@ -1,6 +1,5 @@
 import 'dotenv/config';
 import { createHash } from 'node:crypto';
-import type { ListenOptions } from './listen';
 
 export type HealthAction = 'warn' | 'reenable' | 'restart';
 
@@ -52,7 +51,6 @@ export interface Config {
   chatReplies: boolean;
   chatMinGapMs: number;
   chatOpenTimeoutMs: number;
-  listen: ListenOptions;
 }
 
 function list(name: string, def: string[]): string[] {
@@ -203,14 +201,5 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): Config {
     chatReplies: bool('CHAT_REPLIES', true),
     chatMinGapMs: num('CHAT_MIN_GAP_MS', 3000),
     chatOpenTimeoutMs: num('CHAT_OPEN_TIMEOUT_S', 60) * 1000,
-    listen: {
-      enabled: bool('LISTEN_ENABLED', false),
-      firstAfterMs: num('LISTEN_FIRST_AFTER_S', 300) * 1000,
-      intervalMs: num('LISTEN_INTERVAL_S', 90) * 1000,
-      pauseMs: num('LISTEN_PAUSE_S', 5) * 1000,
-      maxQuestions: num('LISTEN_MAX_QUESTIONS', 3),
-      minGapMs: num('LISTEN_MIN_GAP_S', 180) * 1000,
-      contextLines: num('LISTEN_CONTEXT_LINES', 8),
-    },
   };
 }

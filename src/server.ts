@@ -37,14 +37,7 @@ export function parseJoinBody(body: unknown): MeetingMeta | string {
   if (u.protocol !== 'https:' || !TEAMS_HOSTS.some((h) => u.hostname === h || u.hostname.endsWith(`.${h}`))) {
     return `meetingUrl must be an https Teams link (${TEAMS_HOSTS.join(', ')})`;
   }
-  const documentType = str('documentType')?.toLowerCase();
-  if (documentType && !/^[a-z][a-z0-9-]{0,40}$/.test(documentType)) return 'documentType must be a playbook name like "proposal" or "brs"';
-  return {
-    meetingUrl,
-    eventId: str('eventId'),
-    ...(typeof b.listen === 'boolean' ? { listen: b.listen } : {}),
-    ...(documentType ? { documentType } : {}),
-  };
+  return { meetingUrl, eventId: str('eventId') };
 }
 
 async function readJson(req: IncomingMessage, limit = 64 * 1024): Promise<unknown> {

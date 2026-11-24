@@ -221,9 +221,3 @@ test('reportSessionEnded posts the result and retries until n8n accepts', async 
     await new Promise<void>((ok) => n8n.close(() => ok()));
   }
 });
-
-test('parseJoinBody accepts the listening switch and the document type', () => {
-  assert.deepEqual(parseJoinBody({ meetingUrl: LINK, eventId: 'e', listen: true, documentType: 'BRS' }), { meetingUrl: LINK, eventId: 'e', listen: true, documentType: 'brs' });
-  assert.deepEqual(parseJoinBody({ meetingUrl: LINK, listen: 'yes' }), { meetingUrl: LINK, eventId: undefined });
-  assert.equal(typeof parseJoinBody({ meetingUrl: LINK, documentType: '../x' }), 'string');
-});
