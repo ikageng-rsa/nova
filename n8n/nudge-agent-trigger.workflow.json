@@ -6,7 +6,8 @@
         "httpMethod": "POST",
         "path": "nova-ask",
         "responseMode": "lastNode",
-        "options": {}
+        "options": {},
+        "authentication": "headerAuth"
       },
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2.2,
@@ -16,7 +17,13 @@
       ],
       "id": "92381235-8dcf-4a3c-9d81-f1cac8f8dab6",
       "name": "Webhook",
-      "webhookId": "a3d8f065-6905-4a4b-ae97-be4285804396"
+      "webhookId": "a3d8f065-6905-4a4b-ae97-be4285804396",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "WwopN0c608DpXot3",
+          "name": "Header Auth account"
+        }
+      }
     },
     {
       "parameters": {

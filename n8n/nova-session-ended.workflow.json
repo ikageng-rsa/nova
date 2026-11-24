@@ -5,7 +5,8 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "nova-session-ended",
-        "options": {}
+        "options": {},
+        "authentication": "headerAuth"
       },
       "id": "a3f1c2d4-0001-4b6e-9d01-5e7f8a9b0c01",
       "name": "Session ended",
@@ -15,7 +16,13 @@
         0,
         0
       ],
-      "webhookId": "7c2e9a41-3d5b-4f8e-a1c6-2b9d0e4f6a71"
+      "webhookId": "7c2e9a41-3d5b-4f8e-a1c6-2b9d0e4f6a71",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "WwopN0c608DpXot3",
+          "name": "Header Auth account"
+        }
+      }
     },
     {
       "parameters": {
