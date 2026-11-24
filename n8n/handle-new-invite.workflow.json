@@ -1,0 +1,793 @@
+{
+  "name": "Handle new invite",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "c1e2a3b4-0001-4c5d-8e6f-70819203a4b5",
+      "name": "From Check new invites",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gdPqerJib7vkfoCN",
+          "cachedResultName": "Meetings",
+          "cachedResultUrl": "/projects/2BOeXFjpFnprQJVk/datatables/gdPqerJib7vkfoCN"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "event": "={{ $json.event }}",
+            "client": "={{ $json.clientId || '' }}",
+            "date": "={{ $json.start }}",
+            "subject": "={{ $json.subject }}",
+            "documentSessionkey": "",
+            "documentType": "",
+            "latestVersion": "",
+            "driveFile": "",
+            "status": "={{ $json.action === 'accept' ? 'accepted' : 'awaiting client' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "event",
+              "displayName": "event",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "client",
+              "displayName": "client",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "subject",
+              "displayName": "subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "documentSessionkey",
+              "displayName": "documentSessionkey",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "documentType",
+              "displayName": "documentType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "latestVersion",
+              "displayName": "latestVersion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "driveFile",
+              "displayName": "driveFile",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "c1e2a3b4-0002-4c5d-8e6f-70819203a4b5",
+      "name": "Record the invite",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1e2a3b4-0003-4c5d-8e6f-70819203a4b5",
+              "leftValue": "={{ $('From Check new invites').first().json.action === 'accept' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "c1e2a3b4-0004-4c5d-8e6f-70819203a4b5",
+      "name": "Client known?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "sendTo": "={{ $('From Check new invites').first().json.organizer }}",
+        "subject": "=Which client is \"{{ $('From Check new invites').first().json.subject }}\" with?",
+        "message": "=Hi {{ $('From Check new invites').first().json.organizerName }},\n\nI received your invite for \"{{ $('From Check new invites').first().json.subject }}\" on {{ DateTime.fromISO($('From Check new invites').first().json.start).setZone('Africa/Johannesburg').toFormat('cccc d LLLL, HH:mm') }}. Before I accept it, please tell me which client the meeting is with{{ $('From Check new invites').first().json.matchedNames.length ? ' (it could be ' + $('From Check new invites').first().json.matchedNames.join(' or ') + ')' : '' }}. I'll remember the email addresses on this invite for next time.\n\nNova",
+        "responseType": "customForm",
+        "defineForm": "json",
+        "jsonOutput": "={{ $('From Check new invites').first().json.formJson }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "c1e2a3b4-0005-4c5d-8e6f-70819203a4b5",
+      "name": "Ask the organizer",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        140
+      ],
+      "webhookId": "a7c9e1f3-2b4d-4f6a-8c0e-1f3a5b7c9d02",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "rivMj2TPv5882DGI",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "ncpbsHKkZl8mlNF6",
+          "cachedResultName": "Clients",
+          "cachedResultUrl": "/projects/2BOeXFjpFnprQJVk/datatables/ncpbsHKkZl8mlNF6"
+        },
+        "returnAll": true
+      },
+      "id": "c1e2a3b4-0006-4c5d-8e6f-70819203a4b5",
+      "name": "All clients",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        140
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const inv = $('From Check new invites').first().json;\nconst r = $('Ask the organizer').first().json;\nconst d = r.data || r;\nlet choice = String(d.Client ?? '').trim();\nconst newName = String(d['New client name'] ?? '').trim();\nconst clients = $input.all().map((i) => i.json).filter((c) => c && c.id != null && c.name);\nconst keysOf = (client) => String(client.domain || '').toLowerCase().split(/[\\s,;]+/).filter(Boolean);\n\nif (choice.startsWith('Internal')) return [{ json: { action: 'internal', clientId: '', clientName: '' } }];\nif (choice === 'New client') {\n  const name = newName || inv.subject;\n  const same = clients.find((c) => c.name.trim().toLowerCase() === name.toLowerCase());\n  if (!same) return [{ json: { action: 'new', name, domain: inv.identities.join(', ') } }];\n  choice = same.name;\n}\nconst c = clients.find((x) => x.name === choice);\nif (!c) throw new Error(`\"${choice}\" is not in the Clients table`);\nconst have = keysOf(c);\nconst add = inv.identities.filter((k) => !have.includes(k));\nreturn [{ json: { action: add.length ? 'update' : 'existing', clientId: String(c.id), clientName: c.name, domain: [...have, ...add].join(', ') } }];"
+      },
+      "id": "c1e2a3b4-0007-4c5d-8e6f-70819203a4b5",
+      "name": "Save the answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c1e2a3b4-0008-4c5d-8e6f-70819203a4b5",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "new",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "New client"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c1e2a3b4-0009-4c5d-8e6f-70819203a4b5",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "update",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Link new addresses"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c1e2a3b4-0010-4c5d-8e6f-70819203a4b5",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "existing",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Existing client"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c1e2a3b4-0011-4c5d-8e6f-70819203a4b5",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "internal",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Internal"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c1e2a3b4-0012-4c5d-8e6f-70819203a4b5",
+      "name": "Answer",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1320,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "ncpbsHKkZl8mlNF6",
+          "cachedResultName": "Clients",
+          "cachedResultUrl": "/projects/2BOeXFjpFnprQJVk/datatables/ncpbsHKkZl8mlNF6"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "name": "={{ $json.name }}",
+            "domain": "={{ $json.domain }}",
+            "notes": ""
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "domain",
+              "displayName": "domain",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "notes",
+              "displayName": "notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "c1e2a3b4-0013-4c5d-8e6f-70819203a4b5",
+      "name": "Add the client",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "ncpbsHKkZl8mlNF6",
+          "cachedResultName": "Clients",
+          "cachedResultUrl": "/projects/2BOeXFjpFnprQJVk/datatables/ncpbsHKkZl8mlNF6"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.clientId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "domain": "={{ $json.domain }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "domain",
+              "displayName": "domain",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "c1e2a3b4-0014-4c5d-8e6f-70819203a4b5",
+      "name": "Link new addresses",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const inv = $('From Check new invites').first().json;\nconst ans = $('Save the answer').first().json;\nconst row = $input.first().json;\nlet clientId = ans.clientId || '';\nlet clientName = ans.clientName || '';\nif (ans.action === 'new') {\n  clientId = String(row.id);\n  clientName = row.name;\n}\nreturn [{ json: { event: inv.event, client: clientId, clientName, status: ans.action === 'internal' ? 'internal' : 'accepted' } }];"
+      },
+      "id": "c1e2a3b4-0015-4c5d-8e6f-70819203a4b5",
+      "name": "Client chosen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gdPqerJib7vkfoCN",
+          "cachedResultName": "Meetings",
+          "cachedResultUrl": "/projects/2BOeXFjpFnprQJVk/datatables/gdPqerJib7vkfoCN"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "event",
+              "condition": "eq",
+              "keyValue": "={{ $json.event }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "client": "={{ $json.client }}",
+            "status": "={{ $json.status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "client",
+              "displayName": "client",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "c1e2a3b4-0016-4c5d-8e6f-70819203a4b5",
+      "name": "Record the client",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "calendar": {
+          "__rl": true,
+          "value": "primary",
+          "mode": "list",
+          "cachedResultName": "primary"
+        },
+        "eventId": "={{ $('From Check new invites').first().json.event }}",
+        "options": {}
+      },
+      "id": "c1e2a3b4-0017-4c5d-8e6f-70819203a4b5",
+      "name": "Fetch the invite",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        2200,
+        0
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "TtZd2pzfJbXGtxc6",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://www.googleapis.com/calendar/v3/calendars/primary/events/{{ encodeURIComponent($json.id) }}?sendUpdates=all",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleCalendarOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ attendees: ($json.attendees || []).map(a => a.self ? { ...a, responseStatus: 'accepted' } : a) }) }}",
+        "options": {}
+      },
+      "id": "c1e2a3b4-0018-4c5d-8e6f-70819203a4b5",
+      "name": "Accept the invite",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        0
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "TtZd2pzfJbXGtxc6",
+          "name": "Google Calendar account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "From Check new invites": {
+      "main": [
+        [
+          {
+            "node": "Record the invite",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record the invite": {
+      "main": [
+        [
+          {
+            "node": "Client known?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Client known?": {
+      "main": [
+        [
+          {
+            "node": "Fetch the invite",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ask the organizer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask the organizer": {
+      "main": [
+        [
+          {
+            "node": "All clients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "All clients": {
+      "main": [
+        [
+          {
+            "node": "Save the answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save the answer": {
+      "main": [
+        [
+          {
+            "node": "Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer": {
+      "main": [
+        [
+          {
+            "node": "Add the client",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Link new addresses",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Client chosen",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Client chosen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add the client": {
+      "main": [
+        [
+          {
+            "node": "Client chosen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Link new addresses": {
+      "main": [
+        [
+          {
+            "node": "Client chosen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Client chosen": {
+      "main": [
+        [
+          {
+            "node": "Record the client",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record the client": {
+      "main": [
+        [
+          {
+            "node": "Fetch the invite",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch the invite": {
+      "main": [
+        [
+          {
+            "node": "Accept the invite",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Johannesburg"
+  }
+}

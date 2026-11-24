@@ -1,0 +1,223 @@
+{
+  "name": "Check new invites",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "c1e2a3b4-0019-4c5d-8e6f-70819203a4b5",
+      "name": "Every 5 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "c1e2a3b4-0020-4c5d-8e6f-70819203a4b5",
+      "name": "Test run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "ncpbsHKkZl8mlNF6",
+          "cachedResultName": "Clients",
+          "cachedResultUrl": "/projects/2BOeXFjpFnprQJVk/datatables/ncpbsHKkZl8mlNF6"
+        },
+        "returnAll": true
+      },
+      "id": "c1e2a3b4-0021-4c5d-8e6f-70819203a4b5",
+      "name": "All clients",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        100
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gdPqerJib7vkfoCN",
+          "cachedResultName": "Meetings",
+          "cachedResultUrl": "/projects/2BOeXFjpFnprQJVk/datatables/gdPqerJib7vkfoCN"
+        },
+        "returnAll": true
+      },
+      "id": "c1e2a3b4-0022-4c5d-8e6f-70819203a4b5",
+      "name": "Meetings on record",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        460,
+        100
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "primary",
+          "mode": "list",
+          "cachedResultName": "primary"
+        },
+        "returnAll": true,
+        "timeMin": "={{ $now.toISO() }}",
+        "timeMax": "={{ $now.plus({ days: 60 }).toISO() }}",
+        "options": {}
+      },
+      "id": "c1e2a3b4-0023-4c5d-8e6f-70819203a4b5",
+      "name": "Nova's upcoming meetings",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        680,
+        100
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "TtZd2pzfJbXGtxc6",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const PERSONAL = ['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'yahoo.com', 'icloud.com', 'me.com', 'proton.me', 'protonmail.com'];\nconst NEW_CLIENT = 'New client';\nconst INTERNAL = 'Internal meeting (no document)';\n\nconst teamsLink = (ev) => {\n  const text = [ev.location, ev.description, JSON.stringify(ev.conferenceData || {})].join('\\n').replace(/&amp;/g, '&');\n  const m = text.match(/https:\\/\\/teams\\.(?:microsoft\\.com|live\\.com|cloud\\.microsoft)\\/(?:meet\\/\\d+(?:\\?p=[\\w-]+)?|l\\/meetup-join\\/[^\\s\"<>]+)/i);\n  return m ? m[0] : null;\n};\nconst keysOf = (client) => String(client.domain || '').toLowerCase().split(/[\\s,;]+/).filter(Boolean);\n\nconst clients = $('All clients').all().map((i) => i.json).filter((c) => c && c.id != null && c.name);\nconst known = new Set($('Meetings on record').all().map((i) => i.json?.event).filter(Boolean));\n\nconst seen = new Set();\nconst out = [];\nfor (const ev of $input.all().map((i) => i.json)) {\n  if (!ev || !ev.id || ev.status === 'cancelled' || !ev.start?.dateTime) continue;\n  const key = ev.recurringEventId || ev.id;\n  if (seen.has(key) || known.has(key)) continue;\n  seen.add(key);\n  const self = (ev.attendees || []).find((a) => a.self);\n  if (!self || self.responseStatus !== 'needsAction') continue;\n  if (!teamsLink(ev)) continue;\n\n  const organizer = String(ev.organizer?.email || ev.creator?.email || '').toLowerCase();\n  const ours = organizer.split('@')[1] || '';\n  const identities = [...new Set((ev.attendees || [])\n    .filter((a) => !a.self && !a.resource && a.email)\n    .map((a) => a.email.toLowerCase())\n    .filter((e) => e.split('@')[1] !== ours)\n    .map((e) => (PERSONAL.includes(e.split('@')[1]) ? e : e.split('@')[1])))];\n  const matches = clients.filter((c) => keysOf(c).some((k) => identities.includes(k)));\n\n  const base = {\n    event: key,\n    eventId: ev.id,\n    subject: ev.summary || 'Untitled meeting',\n    start: new Date(ev.start.dateTime).toISOString(),\n    organizer,\n    organizerName: ev.organizer?.displayName || organizer.split('@')[0],\n    identities,\n  };\n  if (matches.length === 1) {\n    out.push({ json: { ...base, action: 'accept', clientId: String(matches[0].id), clientName: matches[0].name } });\n    continue;\n  }\n  const others = clients.filter((c) => !matches.includes(c)).sort((a, b) => a.name.localeCompare(b.name));\n  const options = [...new Set([...matches, ...others].map((c) => c.name).concat(NEW_CLIENT, INTERNAL))];\n  const form = [\n    { fieldLabel: 'Client', fieldType: 'dropdown', requiredField: true, fieldOptions: { values: options.map((option) => ({ option })) } },\n    { fieldLabel: 'New client name', fieldType: 'text', placeholder: 'Only if you chose \"New client\"' },\n  ];\n  out.push({ json: { ...base, action: 'ask', matchedNames: matches.map((c) => c.name), formJson: JSON.stringify(form) } });\n}\nreturn out;"
+      },
+      "id": "c1e2a3b4-0024-4c5d-8e6f-70819203a4b5",
+      "name": "New invites",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "fobaWKLZB87ZNilB"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "c1e2a3b4-0025-4c5d-8e6f-70819203a4b5",
+      "name": "Handle each invite",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Every 5 minutes": {
+      "main": [
+        [
+          {
+            "node": "All clients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test run": {
+      "main": [
+        [
+          {
+            "node": "All clients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "All clients": {
+      "main": [
+        [
+          {
+            "node": "Meetings on record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Meetings on record": {
+      "main": [
+        [
+          {
+            "node": "Nova's upcoming meetings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nova's upcoming meetings": {
+      "main": [
+        [
+          {
+            "node": "New invites",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New invites": {
+      "main": [
+        [
+          {
+            "node": "Handle each invite",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Johannesburg"
+  }
+}

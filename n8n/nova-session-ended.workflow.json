@@ -134,20 +134,20 @@
       "type": "n8n-nodes-base.messageAnAgent",
       "typeVersion": 3.1,
       "position": [
-        880,
+        1760,
         -100
       ]
     },
     {
       "parameters": {
-        "jsCode": "const ctx = $('Meeting context').first().json;\nconst rev = $('Revision prompt').isExecuted ? $('Revision prompt').last().json : null;\nconst out = $input.first().json;\nlet md = String(out.output ?? out.text ?? out.response ?? '').trim();\nif (!md) throw new Error('Nova returned no document');\n\nconst tag = md.match(/^\\s*CHANGE:\\s*(major|minor|patch)\\b[^\\n]*\\n+/i);\nif (tag) md = md.slice(tag[0].length).trim();\nlet version = '1.0.0';\nlet change = null;\nif (rev) {\n  change = tag ? tag[1].toLowerCase() : null;\n  if (!change) {\n    const lines = (s) => String(s || '').split('\\n').map((l) => l.trim()).filter(Boolean);\n    const a = lines(rev.markdown), b = lines(md);\n    const A = new Set(a), B = new Set(b);\n    const ratio = (b.filter((l) => !A.has(l)).length + a.filter((l) => !B.has(l)).length) / Math.max(1, a.length + b.length);\n    change = ratio >= 0.5 ? 'major' : ratio >= 0.15 ? 'minor' : 'patch';\n  }\n  const n = (String(rev.version ?? '').match(/\\d+/g) || ['1']).map(Number);\n  const [M, m, p] = [n[0] ?? 1, n[1] ?? 0, n[2] ?? 0];\n  version = change === 'major' ? `${M + 1}.0.0` : change === 'minor' ? `${M}.${m + 1}.0` : `${M}.${m}.${p + 1}`;\n}\nconst h1 = md.match(/^#\\s+(.+)$/m);\nreturn [{ json: { ...ctx, version, change, title: h1 ? h1[1].trim() : `${ctx.subject} - document`, markdown: md } }];"
+        "jsCode": "const ctx = $('Brief Nova').first().json;\nconst rev = $('Revision prompt').isExecuted ? $('Revision prompt').last().json : null;\nconst out = $input.first().json;\nlet md = String(out.output ?? out.text ?? out.response ?? '').trim();\nif (!md) throw new Error('Nova returned no reply');\n\nlet docType = rev ? rev.docType : '';\nlet reason = rev ? rev.reason : '';\nlet changeTag = null;\nfor (let i = 0; i < 2; i++) {\n  const t = md.match(/^\\s*TYPE:\\s*(proposal|brs|tech-spec|none)\\b[ \\t]*[-–—:]?[ \\t]*([^\\n]*)(?:\\n+|$)/i);\n  if (t) {\n    md = md.slice(t[0].length).trim();\n    if (!rev) { docType = t[1].toLowerCase(); reason = t[2].trim(); }\n    continue;\n  }\n  const c = md.match(/^\\s*CHANGE:\\s*(major|minor|patch)\\b[^\\n]*(?:\\n+|$)/i);\n  if (c) {\n    md = md.slice(c[0].length).trim();\n    changeTag = c[1].toLowerCase();\n    continue;\n  }\n  break;\n}\nif (!rev && ctx.forcedType) docType = ctx.forcedType;\nif (!docType) docType = 'unspecified';\nif (docType === 'none') {\n  return [{ json: { ...ctx, docType, reason: reason || 'Nova found no client discussion to document.', version: '', change: null, title: ctx.subject, markdown: '' } }];\n}\nif (!md) throw new Error('Nova returned no document');\n\nlet version = '1.0.0';\nlet change = null;\nif (rev) {\n  change = changeTag;\n  if (!change) {\n    const lines = (s) => String(s || '').split('\\n').map((l) => l.trim()).filter(Boolean);\n    const a = lines(rev.markdown), b = lines(md);\n    const A = new Set(a), B = new Set(b);\n    const ratio = (b.filter((l) => !A.has(l)).length + a.filter((l) => !B.has(l)).length) / Math.max(1, a.length + b.length);\n    change = ratio >= 0.5 ? 'major' : ratio >= 0.15 ? 'minor' : 'patch';\n  }\n  const n = (String(rev.version ?? '').match(/\\d+/g) || ['1']).map(Number);\n  const [M, m, p] = [n[0] ?? 1, n[1] ?? 0, n[2] ?? 0];\n  version = change === 'major' ? `${M + 1}.0.0` : change === 'minor' ? `${M}.${m + 1}.0` : `${M}.${m}.${p + 1}`;\n}\nconst h1 = md.match(/^#\\s+(.+)$/m);\nreturn [{ json: { ...ctx, docType, reason, version, change, title: h1 ? h1[1].trim() : `${ctx.subject} - document`, markdown: md } }];"
       },
       "id": "a3f1c2d4-0006-4b6e-9d01-5e7f8a9b0c06",
       "name": "Title and markdown",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1100,
+        1980,
         -100
       ]
     },
@@ -175,7 +175,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1320,
+        2420,
         -100
       ],
       "credentials": {
@@ -190,7 +190,7 @@
         "sendTo": "={{ $('Title and markdown').last().json.owner }}",
         "subject": "=Nova draft: {{ $('Title and markdown').last().json.title }}",
         "emailType": "html",
-        "message": "=<p>Hi {{ $('Title and markdown').last().json.ownerName }},</p>\n<p>Nova prepared <b>{{ $('Title and markdown').last().json.title }}</b> (v{{ $('Title and markdown').last().json.version }}) from the meeting \"{{ $('Title and markdown').last().json.subject }}\". It is attached.</p>\n<p><a href=\"{{ $execution.resumeFormUrl }}\">Review this draft</a>: approve it, or send it back for rework with a comment.</p>\n<p>Nova</p>",
+        "message": "=<p>Hi {{ $('Title and markdown').last().json.ownerName }},</p>\n<p>Nova prepared <b>{{ $('Title and markdown').last().json.title }}</b> (v{{ $('Title and markdown').last().json.version }}) from the meeting \"{{ $('Title and markdown').last().json.subject }}\"{{ $('Title and markdown').last().json.clientName ? ' with ' + $('Title and markdown').last().json.clientName : '' }}. It is attached.</p>\n{{ $('Title and markdown').last().json.reason ? '<p>Why this document: ' + $('Title and markdown').last().json.reason + '</p>' : '' }}\n<p><a href=\"{{ $execution.resumeFormUrl }}\">Review this draft</a>: approve it, or send it back for rework with a comment.</p>\n<p>Nova</p>",
         "options": {
           "appendAttribution": false,
           "attachmentsUi": {
@@ -207,7 +207,7 @@
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.2,
       "position": [
-        1540,
+        2640,
         -100
       ],
       "webhookId": "5e1f7b2a-8c3d-4a6e-9f10-2b4c6d8e0a12",
@@ -254,7 +254,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        1760,
+        3300,
         -100
       ],
       "webhookId": "e4a6c8b0-3d5f-4b7a-9c1e-6f8a0b2c4d56"
@@ -289,7 +289,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1980,
+        3520,
         -100
       ]
     },
@@ -302,7 +302,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2200,
+        3740,
         -200
       ]
     },
@@ -328,7 +328,7 @@
       "type": "n8n-nodes-base.googleDrive",
       "typeVersion": 3,
       "position": [
-        2424,
+        3964,
         -200
       ],
       "credentials": {
@@ -353,7 +353,7 @@
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.2,
       "position": [
-        2648,
+        4188,
         -200
       ],
       "webhookId": "2c4e6a8b-0d1f-4b3c-9e5a-7b9d1f3a5c34",
@@ -373,8 +373,357 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2200,
+        3740,
         60
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "ncpbsHKkZl8mlNF6",
+          "cachedResultName": "Clients",
+          "cachedResultUrl": "/projects/2BOeXFjpFnprQJVk/datatables/ncpbsHKkZl8mlNF6"
+        },
+        "returnAll": true
+      },
+      "id": "c1e2a3b4-0026-4c5d-8e6f-70819203a4b5",
+      "name": "All clients",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        -100
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gdPqerJib7vkfoCN",
+          "cachedResultName": "Meetings",
+          "cachedResultUrl": "/projects/2BOeXFjpFnprQJVk/datatables/gdPqerJib7vkfoCN"
+        },
+        "returnAll": true
+      },
+      "id": "c1e2a3b4-0027-4c5d-8e6f-70819203a4b5",
+      "name": "Meetings on record",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        -100
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Meeting context').first().json;\nconst ev = $(\"Nova's calendar around the meeting\").all().map((i) => i.json).find((e) => e && e.id === ctx.eventId) || {};\nconst rows = $input.all().map((i) => i.json).filter((r) => r && r.event);\nconst clients = $('All clients').all().map((i) => i.json).filter((c) => c && c.id != null);\n\nconst invite = rows.find((r) => r.event === ctx.eventId) || rows.find((r) => r.event === (ev.recurringEventId || ctx.eventId));\nconst client = invite && invite.client ? clients.find((c) => String(c.id) === String(invite.client)) : null;\n\nconst head = `${ctx.subject}\\n${String(ctx.prompt).split('Full transcript')[0]}`;\nconst tag = (head.match(/\\[(proposal|brs|tech(?:nical)?[ -]?spec|no[ -]?doc)\\]/i) || [])[1];\nconst tagType = !tag ? '' : /^prop/i.test(tag) ? 'proposal' : /^brs/i.test(tag) ? 'brs' : /^no/i.test(tag) ? 'none' : 'tech-spec';\nconst forcedType = invite && invite.status === 'internal' ? 'none' : tagType;\n\nconst NAMES = {\n  proposal: 'a PROPOSAL of what our company can offer',\n  brs: 'a BUSINESS REQUIREMENTS SPECIFICATION',\n  'tech-spec': 'a TECHNICAL DOCUMENT',\n};\nconst LABELS = { proposal: 'Proposal', brs: 'BRS', 'tech-spec': 'Technical document' };\nconst past = client\n  ? rows\n      .filter((r) => String(r.client) === String(client.id) && r.documentType && r.documentType !== 'none' && r.event !== ctx.eventId)\n      .sort((a, b) => String(b.date).localeCompare(String(a.date)))\n      .slice(0, 10)\n  : [];\n\nconst decide = forcedType && forcedType !== 'none'\n  ? `The meeting owner asked for ${NAMES[forcedType]}. Write that document.`\n  : client\n    ? past.length\n      ? `This is a follow-up session with an existing client, so write ${NAMES.brs} or ${NAMES['tech-spec']}, whichever the session mostly covered. If both are needed, write the BRS and list the technical document under next steps.`\n      : `This is the first meeting with this client, so write ${NAMES.proposal}.`\n    : `Decide which deliverable this session calls for: ${NAMES.proposal} for an initial discussion, or ${NAMES.brs} or ${NAMES['tech-spec']} for a follow-up discovery session.`;\n\nconst base = String(ctx.prompt);\nconst cut = base.indexOf('You are the business analyst');\nconst prompt = [\n  (cut >= 0 ? base.slice(0, cut) : base).trimEnd(),\n  client ? `Client: ${client.name}${client.notes ? ` (${client.notes})` : ''}` : 'Client: not on record',\n  client\n    ? past.length\n      ? `Earlier documents for ${client.name}, newest first:\\n${past.map((r) => `- ${String(r.date).slice(0, 10)} \"${r.subject}\": ${LABELS[r.documentType] || r.documentType} v${r.latestVersion} (${r.status})`).join('\\n')}`\n      : `This is the first meeting with ${client.name} on record.`\n    : null,\n  '',\n  'You are the business analyst on this engagement.',\n  decide,\n  'If the conversation was not a client discussion at all (an internal catch-up, small talk, a test call), do not write a document.',\n  \"Use your knowledge of what our company offers. Build on the client's earlier documents where they are relevant instead of repeating them.\",\n  'Start your reply with exactly one line: \"TYPE: proposal\", \"TYPE: brs\", \"TYPE: tech-spec\" or \"TYPE: none\", then \" - \" and a one-sentence reason. If TYPE is none, stop there.',\n  'Otherwise add a blank line and then the document in Markdown. Its first line must be \"# <document title>\". Use headings, numbered requirements and tables where they help, and end with open questions.',\n  'Do not invent facts the transcript does not support; mark assumptions clearly. Refer to people by name, never with gendered pronouns.',\n].filter((l) => l != null).join('\\n');\n\nreturn [{ json: { ...ctx, clientId: client ? String(client.id) : '', clientName: client ? client.name : '', inviteStatus: invite ? invite.status : '', forcedType, prompt } }];"
+      },
+      "id": "c1e2a3b4-0028-4c5d-8e6f-70819203a4b5",
+      "name": "Brief Nova",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1e2a3b4-0029-4c5d-8e6f-70819203a4b5",
+              "leftValue": "={{ $json.forcedType }}",
+              "rightValue": "none",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "c1e2a3b4-0030-4c5d-8e6f-70819203a4b5",
+      "name": "Write a document?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1e2a3b4-0031-4c5d-8e6f-70819203a4b5",
+              "leftValue": "={{ $json.docType }}",
+              "rightValue": "none",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "c1e2a3b4-0032-4c5d-8e6f-70819203a4b5",
+      "name": "Is there a document?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2200,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const b = $('Brief Nova').first().json;\nconst s = $('Session ended').first().json.body;\nconst status = b.inviteStatus === 'internal' ? 'internal' : 'no document';\nreturn [{ json: { event: b.eventId, client: b.clientId || '', date: s.startedAt, subject: b.subject, documentSessionkey: '', documentType: 'none', latestVersion: '', driveFile: '', status } }];"
+      },
+      "id": "c1e2a3b4-0033-4c5d-8e6f-70819203a4b5",
+      "name": "No-document row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gdPqerJib7vkfoCN",
+          "cachedResultName": "Meetings",
+          "cachedResultUrl": "/projects/2BOeXFjpFnprQJVk/datatables/gdPqerJib7vkfoCN"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "event",
+              "condition": "eq",
+              "keyValue": "={{ $json.event }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "c1e2a3b4-0034-4c5d-8e6f-70819203a4b5",
+      "name": "Record: no document",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1e2a3b4-0035-4c5d-8e6f-70819203a4b5",
+              "leftValue": "={{ $('Title and markdown').isExecuted }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "c1e2a3b4-0036-4c5d-8e6f-70819203a4b5",
+      "name": "Did Nova decide?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2860,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "emailType": "text",
+        "sendTo": "={{ $('Brief Nova').first().json.owner }}",
+        "subject": "=No document for \"{{ $('Brief Nova').first().json.subject }}\"",
+        "message": "=Hi {{ $('Brief Nova').first().json.ownerName }},\n\nNova did not write a document for \"{{ $('Brief Nova').first().json.subject }}\": {{ $('Title and markdown').last().json.reason }}\n\nIf a document is needed next time, add a tag such as [Proposal], [BRS] or [Tech spec] to the invite.\n\nNova",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "c1e2a3b4-0037-4c5d-8e6f-70819203a4b5",
+      "name": "Tell the owner",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        3080,
+        120
+      ],
+      "webhookId": "b8d0f2a4-3c5e-4a7b-9d1f-2a4c6e8b0d13",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "rivMj2TPv5882DGI",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $('Title and markdown').last().json;\nconst s = $('Session ended').first().json.body;\nreturn [{ json: { event: d.eventId, client: d.clientId || '', date: s.startedAt, subject: d.subject, documentSessionkey: d.docKey, documentType: d.docType, latestVersion: d.version, driveFile: '', status: 'in review' } }];"
+      },
+      "id": "c1e2a3b4-0038-4c5d-8e6f-70819203a4b5",
+      "name": "Meeting row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gdPqerJib7vkfoCN",
+          "cachedResultName": "Meetings",
+          "cachedResultUrl": "/projects/2BOeXFjpFnprQJVk/datatables/gdPqerJib7vkfoCN"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "event",
+              "condition": "eq",
+              "keyValue": "={{ $json.event }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "c1e2a3b4-0039-4c5d-8e6f-70819203a4b5",
+      "name": "Record: in review",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3080,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $('Title and markdown').last().json;\nreturn [{ json: { event: d.eventId, status: 'approved', latestVersion: d.version, driveFile: String($('Save to Drive').last().json.id || '') } }];"
+      },
+      "id": "c1e2a3b4-0040-4c5d-8e6f-70819203a4b5",
+      "name": "Approved row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4412,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gdPqerJib7vkfoCN",
+          "cachedResultName": "Meetings",
+          "cachedResultUrl": "/projects/2BOeXFjpFnprQJVk/datatables/gdPqerJib7vkfoCN"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "event",
+              "condition": "eq",
+              "keyValue": "={{ $json.event }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "c1e2a3b4-0041-4c5d-8e6f-70819203a4b5",
+      "name": "Record: approved",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4636,
+        -200
       ]
     }
   ],
@@ -417,7 +766,7 @@
       "main": [
         [
           {
-            "node": "Nova writes the document",
+            "node": "All clients",
             "type": "main",
             "index": 0
           }
@@ -439,7 +788,7 @@
       "main": [
         [
           {
-            "node": "Render .docx",
+            "node": "Is there a document?",
             "type": "main",
             "index": 0
           }
@@ -461,7 +810,7 @@
       "main": [
         [
           {
-            "node": "Owner reviews the draft",
+            "node": "Meeting row",
             "type": "main",
             "index": 0
           }
@@ -524,6 +873,153 @@
         [
           {
             "node": "Confirm approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "All clients": {
+      "main": [
+        [
+          {
+            "node": "Meetings on record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Meetings on record": {
+      "main": [
+        [
+          {
+            "node": "Brief Nova",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Brief Nova": {
+      "main": [
+        [
+          {
+            "node": "Write a document?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write a document?": {
+      "main": [
+        [
+          {
+            "node": "Nova writes the document",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No-document row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is there a document?": {
+      "main": [
+        [
+          {
+            "node": "Render .docx",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No-document row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No-document row": {
+      "main": [
+        [
+          {
+            "node": "Record: no document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record: no document": {
+      "main": [
+        [
+          {
+            "node": "Did Nova decide?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Did Nova decide?": {
+      "main": [
+        [
+          {
+            "node": "Tell the owner",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Meeting row": {
+      "main": [
+        [
+          {
+            "node": "Record: in review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record: in review": {
+      "main": [
+        [
+          {
+            "node": "Owner reviews the draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm approval": {
+      "main": [
+        [
+          {
+            "node": "Approved row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved row": {
+      "main": [
+        [
+          {
+            "node": "Record: approved",
             "type": "main",
             "index": 0
           }
