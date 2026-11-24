@@ -47,14 +47,16 @@ test('the page header shows the title and version', async () => {
   const headers = await Promise.all(
     Object.keys(zip.files).filter((f) => /^word\/header\d*\.xml$/.test(f)).map((f) => zip.file(f)!.async('string')),
   );
-  assert.ok(headers.some((h) => h.includes('Proposal: Acme portal • v1.2.0')), 'header text missing');
+  assert.ok(headers.some((h) => h.includes('Proposal • Acme portal • v1.2.0')), 'header text missing');
   assert.ok(!(await documentXml(buf)).includes('Draft for review'));
 });
 
-test('headerText formats the version and leaves it out when absent', () => {
-  assert.equal(headerText({ title: 'BRS: Acme', version: '1.0.0' }), 'BRS: Acme • v1.0.0');
-  assert.equal(headerText({ title: 'BRS: Acme', version: 'v2.1.0' }), 'BRS: Acme • v2.1.0');
-  assert.equal(headerText({ title: ' BRS: Acme ' }), 'BRS: Acme');
+test('headerText reads "type • name • version"', () => {
+  assert.equal(headerText({ title: 'Proposal: Acme portal', version: '1.0.0' }), 'Proposal • Acme portal • v1.0.0');
+  assert.equal(headerText({ title: 'BRS:Acme', version: 'v2.1.0' }), 'BRS • Acme • v2.1.0');
+  assert.equal(headerText({ title: 'Technical design: Portal: phase 2', version: '1.1.0' }), 'Technical design • Portal: phase 2 • v1.1.0');
+  assert.equal(headerText({ title: 'Acme onboarding', version: '1.0.0' }), 'Acme onboarding • v1.0.0');
+  assert.equal(headerText({ title: ' Proposal: Acme ' }), 'Proposal • Acme');
 });
 
 test('docxFilename makes a safe file name', () => {

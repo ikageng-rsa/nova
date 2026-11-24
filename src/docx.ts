@@ -26,8 +26,10 @@ export interface DocxMeta {
 }
 
 export function headerText(meta: Pick<DocxMeta, 'title' | 'version'>): string {
+  const parts = meta.title.split(/:(.*)/s).map((p) => (p ?? '').trim()).filter(Boolean);
   const v = String(meta.version ?? '').trim().replace(/^v(ersion)?\s*/i, '');
-  return v ? `${meta.title.trim()} • v${v}` : meta.title.trim();
+  if (v) parts.push(`v${v}`);
+  return parts.join(' • ');
 }
 
 const FONT = 'Calibri';
