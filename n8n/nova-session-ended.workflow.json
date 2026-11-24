@@ -288,10 +288,55 @@
     },
     {
       "parameters": {
+        "jsCode": "const doc = $('Title and markdown').last().json;\nconst file = $('Render .docx').last().binary?.data;\nif (!file) throw new Error('No rendered .docx to save');\nconst fileName = `${doc.title.replace(/[\\\\/:*?\"<>|]+/g, '').trim()} (v${doc.version}).docx`;\nreturn [{ json: { title: doc.title, version: doc.version, owner: doc.owner, fileName }, binary: { data: { ...file, fileName } } }];"
+      },
+      "id": "c3e5a7b9-1d2f-4c6e-8a0b-4d6f8b0c2e67",
+      "name": "Prepare approved file",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "name": "={{ $json.fileName }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "1pr23Dy0gwah75-FMsPPaFQpzQjQnWnxR",
+          "mode": "list",
+          "cachedResultName": "Nova Approved",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1pr23Dy0gwah75-FMsPPaFQpzQjQnWnxR"
+        },
+        "options": {}
+      },
+      "id": "d4f6b8c0-2e3a-4d7f-9b1c-5e7a9c1d3f78",
+      "name": "Save to Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        2424,
+        -200
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "FFLz1yc7MGpqO8hd",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
         "sendTo": "={{ $('Title and markdown').last().json.owner }}",
         "subject": "=Approved: {{ $('Title and markdown').last().json.title }}",
         "emailType": "text",
-        "message": "=Thanks. \"{{ $('Title and markdown').last().json.title }}\" (draft {{ $('Title and markdown').last().json.version }}) is approved.\n\nNova",
+        "message": "=Thanks. \"{{ $('Prepare approved file').last().json.title }}\" (draft {{ $('Prepare approved file').last().json.version }}) is approved and saved to Drive: https://drive.google.com/file/d/{{ $json.id }}/view\n\nNova",
         "options": {
           "appendAttribution": false
         }
@@ -301,7 +346,7 @@
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.2,
       "position": [
-        2200,
+        2648,
         -200
       ],
       "webhookId": "2c4e6a8b-0d1f-4b3c-9e5a-7b9d1f3a5c34",
@@ -420,7 +465,7 @@
       "main": [
         [
           {
-            "node": "Confirm approval",
+            "node": "Prepare approved file",
             "type": "main",
             "index": 0
           }
@@ -450,6 +495,28 @@
         [
           {
             "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare approved file": {
+      "main": [
+        [
+          {
+            "node": "Save to Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to Drive": {
+      "main": [
+        [
+          {
+            "node": "Confirm approval",
             "type": "main",
             "index": 0
           }
