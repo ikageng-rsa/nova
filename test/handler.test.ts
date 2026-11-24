@@ -96,3 +96,16 @@ test('N8nHandler times out', async () => {
     await s.close();
   }
 });
+
+test('toPlainChat strips Markdown that Teams chat would show literally', async () => {
+  const { toPlainChat } = await import('../src/handler');
+  assert.equal(
+    toPlainChat('- **Current process (Sipho):** members book by WhatsApp.\n- **Volume:** about 620 bookings.'),
+    '- Current process (Sipho): members book by WhatsApp.\n- Volume: about 620 bookings.',
+  );
+  assert.equal(toPlainChat('## Summary\n* one\n+ two\n1. three'), 'Summary\n- one\n- two\n1. three');
+  assert.equal(toPlainChat('Use `Sage` and __Yoco__, see [the brief](https://example.com/b).'), 'Use Sage and Yoco, see the brief (https://example.com/b).');
+  assert.equal(toPlainChat('It is *really* needed.'), 'It is really needed.');
+  assert.equal(toPlainChat('2 * 3 = 6, file_name_here, 15% no-shows, R250k-R400k.'), '2 * 3 = 6, file_name_here, 15% no-shows, R250k-R400k.');
+  assert.equal(toPlainChat('Plain sentence.'), 'Plain sentence.');
+});

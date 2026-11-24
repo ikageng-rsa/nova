@@ -38,7 +38,7 @@ export function buildAgentMessage(p: Omit<N8nPayload, 'message'>): string {
     'Lines marked "(you, earlier chat reply)" are your own previous answers in this meeting.',
     p.context.length ? p.context.join('\n') : '(nothing said yet)',
     '',
-    'Your answer is posted in the meeting chat, so reply in plain text: at most three short sentences or a short bulleted list, no headings or tables.',
+    'Your answer is typed into the meeting chat exactly as you write it, so use plain text with no Markdown symbols (no **, __, #, backticks or tables): at most three short sentences, or a short list with each line starting "- ".',
     'Answer questions about the meeting only from the transcript; if it does not contain the answer, say so briefly.',
     'Answer directly like a colleague in the chat: no greeting and do not start with or add the asker\'s name.',
     'Use people\'s names only to say who said what, and never refer to anyone with gendered pronouns.',
@@ -73,7 +73,7 @@ export class N8nHandler implements RequestHandler {
       });
       const body = await res.text();
       if (!res.ok) throw new Error(`HTTP ${res.status}: ${body.slice(0, 200)}`);
-      const reply = parseReply(body);
+      const reply = toPlainChat(parseReply(body));
       return reply || null;
     } catch (e) {
       const err = e as Error;
@@ -81,6 +81,23 @@ export class N8nHandler implements RequestHandler {
       throw Object.assign(new Error(`n8n: ${why}`), { userNote: `Sorry ${req.speaker}, I couldn't get an answer just now.` });
     }
   }
+}
+
+export function toPlainChat(text: string): string {
+  return text
+    .split('\n')
+    .map((line) =>
+      line
+        .replace(/^\s{0,3}#{1,6}\s+/, '')
+        .replace(/^(\s*)[*+]\s+/, '$1- ')
+        .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '$1 ($2)')
+        .replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, '$2')
+        .replace(/(^|[\s(])[*_](?=\S)([^*_\n]+?)(?<=\S)[*_](?=[\s).,!?:;]|$)/g, '$1$2')
+        .replace(/`+([^`]+)`+/g, '$1')
+        .replace(/\*\*|__/g, ''),
+    )
+    .join('\n')
+    .trim();
 }
 
 export function parseReply(body: string): string {
