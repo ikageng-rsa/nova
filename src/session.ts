@@ -27,6 +27,24 @@ export interface MeetingMeta {
   eventId?: string;
 }
 
+export function shortHash(str: string): string {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) {
+    const c = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
+export function meetingMemoryKey(meta: MeetingMeta): string {
+  const id = meta.eventId?.trim() || meta.meetingUrl.split('?')[0].replace(/\/+$/, '').toLowerCase();
+  return `chat-${shortHash(id)}`;
+}
+
 export type TranscriptLine = CommittedLine & { source?: 'chat' };
 
 export type SessionStatus = 'starting' | 'joining' | 'in_meeting' | 'leaving' | 'ended';
@@ -184,7 +202,7 @@ export class MeetingSession {
               url: cfg.n8n.url,
               token: cfg.n8n.token,
               timeoutMs: cfg.n8n.timeoutMs,
-              meeting: cfg.meetingSlug,
+              meeting: meetingMemoryKey(this.meta),
               botName: cfg.botName,
             })
           : new AckHandler();
