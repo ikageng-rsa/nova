@@ -1,0 +1,66 @@
+{
+  "name": "Nudge agent trigger",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "nova-ask",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "92381235-8dcf-4a3c-9d81-f1cac8f8dab6",
+      "name": "Webhook",
+      "webhookId": "a3d8f065-6905-4a4b-ae97-be4285804396"
+    },
+    {
+      "parameters": {
+        "agentId": {
+          "__rl": true,
+          "value": "UtrW56R7NhRDLGYl",
+          "mode": "list",
+          "cachedResultName": "Nova agent"
+        },
+        "message": "={{ $json.body.message }}",
+        "advanced": {
+          "session": {
+            "session": {
+              "sessionIdType": "customKey",
+              "sessionKey": "={{ $json.body.meeting }}"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.messageAnAgent",
+      "typeVersion": 3.1,
+      "position": [
+        224,
+        -16
+      ],
+      "id": "50d8467e-3c13-4cbd-8c6c-f0cad01eedcb",
+      "name": "Message an Agent"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Message an Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
