@@ -1,0 +1,263 @@
+{
+  "name": "Nova join one meeting",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "e1a2b3c4-0011-4d5e-8f60-718293a4b511",
+      "name": "From the hourly scan",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "specificTime",
+        "dateTime": "={{ $json.joinAt }}"
+      },
+      "id": "e1a2b3c4-0006-4d5e-8f60-718293a4b506",
+      "name": "Wait until just before it starts",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        0
+      ],
+      "webhookId": "f2b3c4d5-0006-4e6f-9071-8293a4b5c606"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "calendar": {
+          "__rl": true,
+          "value": "primary",
+          "mode": "list",
+          "cachedResultName": "primary"
+        },
+        "eventId": "={{ $json.eventId }}",
+        "options": {}
+      },
+      "id": "e1a2b3c4-0007-4d5e-8f60-718293a4b507",
+      "name": "Is it still on?",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        480,
+        0
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "TtZd2pzfJbXGtxc6",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const teamsLink = (ev) => {\n  const text = [ev.location, ev.description, JSON.stringify(ev.conferenceData || {})].join('\\n').replace(/&amp;/g, '&');\n  const m = text.match(/https:\\/\\/teams\\.(?:microsoft\\.com|live\\.com|cloud\\.microsoft)\\/(?:meet\\/\\d+(?:\\?p=[\\w-]+)?|l\\/meetup-join\\/[^\\s\"<>]+)/i);\n  return m ? m[0] : null;\n};\n\nconst plan = $('Wait until just before it starts').last().json;\nconst ev = $input.first().json;\nconst JOIN_EARLY_MS = 2 * 60e3;\nconst now = Date.now();\nconst skip = (reason) => [{ json: { ...plan, action: 'skip', reason } }];\n\nif (!ev || ev.error || !ev.id || ev.status === 'cancelled') return skip('cancelled or removed');\nif ((ev.attendees || []).some((a) => a.self && a.responseStatus === 'declined')) return skip('Nova declined');\nconst meetingUrl = teamsLink(ev) || plan.meetingUrl;\nif (!ev.start?.dateTime) return skip('no start time');\nconst start = Date.parse(ev.start.dateTime);\nconst end = Date.parse(ev.end?.dateTime || ev.start.dateTime);\nif (end <= now) return skip('already over');\nconst joinAt = start - JOIN_EARLY_MS;\nif (joinAt - now > 60e3) {\n  return [{ json: { ...plan, meetingUrl, start: new Date(start).toISOString(), joinAt: new Date(joinAt).toISOString(), action: 'later' } }];\n}\nreturn [{ json: { ...plan, meetingUrl, action: 'join' } }];"
+      },
+      "id": "e1a2b3c4-0008-4d5e-8f60-718293a4b508",
+      "name": "Join, wait or skip",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "r1",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "join",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Join"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "r2",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "later",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Moved later"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "r3",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "skip",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Skip"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e1a2b3c4-0009-4d5e-8f60-718293a4b509",
+      "name": "Decision",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:7777/join",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ meetingUrl: $json.meetingUrl, eventId: $json.eventId }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "e1a2b3c4-0010-4d5e-8f60-718293a4b510",
+      "name": "Tell the bot to join",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "WwopN0c608DpXot3",
+          "name": "Header Auth account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "From the hourly scan": {
+      "main": [
+        [
+          {
+            "node": "Wait until just before it starts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait until just before it starts": {
+      "main": [
+        [
+          {
+            "node": "Is it still on?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is it still on?": {
+      "main": [
+        [
+          {
+            "node": "Join, wait or skip",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Join, wait or skip": {
+      "main": [
+        [
+          {
+            "node": "Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decision": {
+      "main": [
+        [
+          {
+            "node": "Tell the bot to join",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait until just before it starts",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Johannesburg"
+  }
+}
