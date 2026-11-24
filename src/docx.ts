@@ -3,6 +3,7 @@ import {
   BorderStyle,
   Document,
   ExternalHyperlink,
+  Header,
   HeadingLevel,
   LevelFormat,
   Packer,
@@ -21,6 +22,12 @@ export interface DocxMeta {
   title: string;
   subtitle?: string;
   date?: string;
+  version?: string | number;
+}
+
+export function headerText(meta: Pick<DocxMeta, 'title' | 'version'>): string {
+  const v = String(meta.version ?? '').trim().replace(/^v(ersion)?\s*/i, '');
+  return v ? `${meta.title.trim()} • v${v}` : meta.title.trim();
 }
 
 const FONT = 'Calibri';
@@ -209,7 +216,21 @@ export async function markdownToDocx(markdown: string, meta: DocxMeta): Promise<
         },
       ],
     },
-    sections: [{ children: [...header, ...blocks(tokens)] }],
+    sections: [
+      {
+        headers: {
+          default: new Header({
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.RIGHT,
+                children: [new TextRun({ text: headerText(meta), font: FONT, size: 18, color: '7F7F7F' })],
+              }),
+            ],
+          }),
+        },
+        children: [...header, ...blocks(tokens)],
+      },
+    ],
   });
   return Packer.toBuffer(doc);
 }

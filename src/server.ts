@@ -15,7 +15,7 @@ export interface JoinServerOptions {
   maxSessions: number;
   createSession(meta: MeetingMeta): SessionLike;
   onEnded(result: SessionResult): Promise<unknown>;
-  renderDocx?(markdown: string, meta: { title: string; subtitle?: string; date?: string }): Promise<Buffer>;
+  renderDocx?(markdown: string, meta: { title: string; subtitle?: string; date?: string; version?: string }): Promise<Buffer>;
   log: { info(...a: unknown[]): void; warn(...a: unknown[]): void };
 }
 
@@ -129,6 +129,7 @@ export function createJoinServer(opts: JoinServerOptions): {
           title,
           subtitle: typeof b.subtitle === 'string' ? b.subtitle : undefined,
           date: typeof b.date === 'string' ? b.date : undefined,
+          version: typeof b.version === 'number' || typeof b.version === 'string' ? String(b.version) : undefined,
         };
         const file = await opts.renderDocx(markdown, meta);
         const name = docxFilename(typeof b.filename === 'string' && b.filename.trim() ? b.filename.replace(/\.docx$/i, '') : title);

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import JSZip from 'jszip';
-import { docxFilename, markdownToDocx } from '../src/docx';
+import { docxFilename, headerText, markdownToDocx } from '../src/docx';
 
 const MD = `# Proposal: Acme portal
 
@@ -39,6 +39,22 @@ test('renders a valid .docx with the title block and body content', async () => 
   assert.ok(xml.includes('<w:b/>'));
   assert.ok(xml.includes('<w:tbl>'));
   assert.ok(xml.includes('w:hyperlink'));
+});
+
+test('the page header shows the title and version', async () => {
+  const buf = await markdownToDocx(MD, { title: 'Proposal: Acme portal', subtitle: 'Prepared by Nova', version: '1.2.0' });
+  const zip = await JSZip.loadAsync(buf);
+  const headers = await Promise.all(
+    Object.keys(zip.files).filter((f) => /^word\/header\d*\.xml$/.test(f)).map((f) => zip.file(f)!.async('string')),
+  );
+  assert.ok(headers.some((h) => h.includes('Proposal: Acme portal • v1.2.0')), 'header text missing');
+  assert.ok(!(await documentXml(buf)).includes('Draft for review'));
+});
+
+test('headerText formats the version and leaves it out when absent', () => {
+  assert.equal(headerText({ title: 'BRS: Acme', version: '1.0.0' }), 'BRS: Acme • v1.0.0');
+  assert.equal(headerText({ title: 'BRS: Acme', version: 'v2.1.0' }), 'BRS: Acme • v2.1.0');
+  assert.equal(headerText({ title: ' BRS: Acme ' }), 'BRS: Acme');
 });
 
 test('docxFilename makes a safe file name', () => {
