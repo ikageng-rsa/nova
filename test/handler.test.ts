@@ -96,3 +96,38 @@ test('N8nHandler times out', async () => {
     await s.close();
   }
 });
+
+test('buildCheckInMessage: new lines, own lines labelled, playbook type, budget and the PASS rule', async () => {
+  const { buildCheckInMessage } = await import('../src/handler');
+  const ts = '2026-11-24T14:10:00Z';
+  const msg = buildCheckInMessage(
+    {
+      minutesIn: 9,
+      context: [{ speaker: 'Thandi', text: 'We have three sites.', ts }],
+      newLines: [
+        { speaker: 'Sipho', text: 'Mostly WhatsApp.', ts },
+        { speaker: 'Nova', text: 'Who signs off?', ts },
+      ],
+      asked: ['Who signs off?'],
+      noted: ['How many bookings a month?'],
+      remaining: 2,
+    },
+    'Nova',
+    'brs',
+  );
+  assert.match(msg, /Nobody has asked you anything: this is a routine check about 9 minutes in/);
+  assert.match(msg, /Thandi: We have three sites\./);
+  assert.match(msg, /Sipho: Mostly WhatsApp\.\nNova \(you, in chat\): Who signs off\?/);
+  assert.match(msg, /write a BRS .* type "brs"/);
+  assert.match(msg, /- Who signs off\?/);
+  assert.match(msg, /at most 2 more/);
+  assert.match(msg, /reply with exactly: PASS/);
+  assert.match(msg, /meeting is still going/);
+  assert.match(msg, /noted at earlier checks[\s\S]*- How many bookings a month\?/);
+  assert.match(msg, /NOTE: <a question/);
+  assert.match(msg, /ASK: <the one question/);
+  const unknown = buildCheckInMessage({ minutesIn: 6, context: [], newLines: [{ speaker: 'A', text: 'x', ts }], asked: [], noted: [], remaining: 3 }, 'Nova');
+  assert.match(unknown, /type "proposal" or "brs" accordingly/);
+  assert.match(unknown, /not asked anything on your own yet/);
+  assert.match(unknown, /no noted questions/);
+});
