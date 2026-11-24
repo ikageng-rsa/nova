@@ -59,6 +59,13 @@ test('headerText reads "type • name • version"', () => {
   assert.equal(headerText({ title: ' Proposal: Acme ' }), 'Proposal • Acme');
 });
 
+test('task-list items keep a box (open questions)', async () => {
+  const xml = await documentXml(await markdownToDocx('### Open questions\n- [ ] Who signs off?\n- [x] Budget confirmed\n', { title: 'T' }));
+  assert.ok(xml.includes('☐ '), 'empty box');
+  assert.ok(xml.includes('☑ '), 'ticked box');
+  assert.ok(xml.includes('Who signs off?'));
+});
+
 test('docxFilename makes a safe file name', () => {
   assert.equal(docxFilename('Proposal: Acme / Portal?'), 'Proposal Acme Portal.docx');
   assert.equal(docxFilename('***'), 'document.docx');

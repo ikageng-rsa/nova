@@ -3,6 +3,7 @@ import { log, setDebug } from './log';
 import { MeetingSession, reportSessionEnded, type SessionResult } from './session';
 import { createJoinServer } from './server';
 import { markdownToDocx } from './docx';
+import { playbookReader } from './playbooks';
 
 const EXIT = { OK: 0, ERROR: 1, LOBBY_TIMEOUT: 2, REFUSED: 3, BLOCKED: 4 } as const;
 
@@ -57,6 +58,7 @@ async function serve(cfg: Config): Promise<number> {
     createSession: (meta) => new MeetingSession(cfg, meta),
     onEnded: (result) => reportSessionEnded(result, cfg.sessionEnded.url ? cfg.sessionEnded : null, cfg.outputDir),
     renderDocx: markdownToDocx,
+    playbook: playbookReader(),
     log,
   });
   await new Promise<void>((ok, fail) => {

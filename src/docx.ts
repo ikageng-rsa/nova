@@ -131,7 +131,8 @@ function blocks(tokens: Token[], listDepth = 0): Array<Paragraph | Table> {
         const l = t as Tokens.List;
         for (const item of l.items) {
           const [first, ...rest] = item.tokens;
-          const firstRuns = first && (first.type === 'text' || first.type === 'paragraph') ? inline((first as Tokens.Text).tokens ?? [first]) : [];
+          const textRuns = first && (first.type === 'text' || first.type === 'paragraph') ? inline((first as Tokens.Text).tokens ?? [first]) : [];
+          const firstRuns = item.task ? [run(item.checked ? '☑ ' : '☐ ', {}), ...textRuns] : textRuns;
           out.push(
             new Paragraph({
               children: firstRuns,

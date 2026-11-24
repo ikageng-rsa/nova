@@ -151,6 +151,22 @@ test('POST /render-docx returns the rendered file', async () => {
   }
 });
 
+test('GET /playbooks/:type returns the playbook text, 404 when unknown, and needs the token', async () => {
+  const t = await startService({ token: 'secret', playbook: (type) => (type === 'brs' ? '# Playbook: BRS' : null) });
+  try {
+    const port = (t.svc.server.address() as AddressInfo).port;
+    const get = (path: string, headers: Record<string, string> = {}) => fetch(`http://127.0.0.1:${port}${path}`, { headers });
+    const ok = await get('/playbooks/brs', { 'x-bot-token': 'secret' });
+    assert.equal(ok.status, 200);
+    assert.match(ok.headers.get('content-type') ?? '', /text\/markdown/);
+    assert.equal(await ok.text(), '# Playbook: BRS');
+    assert.equal((await get('/playbooks/nope', { 'x-bot-token': 'secret' })).status, 404);
+    assert.equal((await get('/playbooks/brs')).status, 401);
+  } finally {
+    await t.close();
+  }
+});
+
 test('bad JSON and unknown routes get clean errors', async () => {
   const t = await startService();
   try {

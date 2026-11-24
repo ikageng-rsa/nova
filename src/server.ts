@@ -16,6 +16,7 @@ export interface JoinServerOptions {
   createSession(meta: MeetingMeta): SessionLike;
   onEnded(result: SessionResult): Promise<unknown>;
   renderDocx?(markdown: string, meta: { title: string; subtitle?: string; date?: string; version?: string }): Promise<Buffer>;
+  playbook?(type: string): string | null;
   log: { info(...a: unknown[]): void; warn(...a: unknown[]): void };
 }
 
@@ -139,6 +140,14 @@ export function createJoinServer(opts: JoinServerOptions): {
           'content-length': file.length,
         });
         return res.end(file);
+      }
+
+      const pb = path.match(/^\/playbooks\/([^/]+)$/);
+      if (req.method === 'GET' && pb && opts.playbook) {
+        const text = opts.playbook(decodeURIComponent(pb[1]));
+        if (text === null) return send(res, 404, { error: 'no such playbook' });
+        res.writeHead(200, { 'content-type': 'text/markdown; charset=utf-8' });
+        return res.end(text);
       }
 
       if (req.method === 'GET' && path === '/sessions') {
