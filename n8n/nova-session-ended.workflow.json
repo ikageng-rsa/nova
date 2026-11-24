@@ -1,0 +1,464 @@
+{
+  "name": "Nova session ended",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "nova-session-ended",
+        "options": {}
+      },
+      "id": "a3f1c2d4-0001-4b6e-9d01-5e7f8a9b0c01",
+      "name": "Session ended",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "7c2e9a41-3d5b-4f8e-a1c6-2b9d0e4f6a71"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1a1b2c3-0001-4000-8000-000000000001",
+              "leftValue": "={{ $json.body.joined }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "c1a1b2c3-0001-4000-8000-000000000002",
+              "leftValue": "={{ ($json.body.transcript || []).filter(l => !l.source).length }}",
+              "rightValue": 3,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "a3f1c2d4-0002-4b6e-9d01-5e7f8a9b0c02",
+      "name": "Worth a document?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "primary",
+          "mode": "list",
+          "cachedResultName": "primary"
+        },
+        "returnAll": true,
+        "timeMin": "={{ new Date(new Date($('Session ended').item.json.body.startedAt).getTime() - 12 * 3600e3).toISOString() }}",
+        "timeMax": "={{ new Date(new Date($('Session ended').item.json.body.startedAt).getTime() + 12 * 3600e3).toISOString() }}",
+        "options": {}
+      },
+      "id": "a3f1c2d4-0003-4b6e-9d01-5e7f8a9b0c03",
+      "name": "Nova's calendar around the meeting",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        440,
+        -100
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "TtZd2pzfJbXGtxc6",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const s = $('Session ended').first().json.body;\nconst code = (String(s.meetingUrl || '').match(/meet\\/(\\d+)/) || [])[1] || '';\nconst events = $input.all().map(i => i.json).filter(e => e && e.id);\nconst ev = events.find(e => s.eventId && e.id === s.eventId)\n  || events.find(e => code && JSON.stringify([e.description, e.location, e.hangoutLink, e.conferenceData]).includes(code));\nif (!ev) throw new Error(`No calendar invite found for meeting ${code || s.meetingUrl}. Invite Nova's Google account to the meeting.`);\n\nconst owner = ev.organizer?.email || ev.creator?.email;\nif (!owner) throw new Error(`Invite \"${ev.summary}\" has no organizer email.`);\nconst ownerName = ev.organizer?.displayName || owner.split('@')[0];\nconst attendees = (ev.attendees || []).map(a => a.displayName ? `${a.displayName} <${a.email}>` : a.email);\nconst subject = ev.summary || 'Untitled meeting';\nconst transcript = (s.transcript || [])\n  .map(l => `${l.speaker}${l.source === 'chat' ? ' (Nova, in chat)' : ''}: ${l.text}`)\n  .join('\\n');\n\nconst prompt = [\n  `Meeting: ${subject}`,\n  `When: ${s.startedAt}`,\n  `Organizer: ${ownerName} <${owner}>`,\n  `Attendees: ${attendees.join(', ') || 'unknown'}`,\n  ev.description ? `Invite description:\\n${String(ev.description).slice(0, 3000)}` : '',\n  '',\n  'Full transcript from live captions, oldest first (expect recognition errors):',\n  transcript,\n  '',\n  'You are the business analyst on this engagement. Decide which deliverable this session calls for:',\n  '- a PROPOSAL of what our company can offer, if this was an initial discussion with the client, or',\n  '- a BUSINESS REQUIREMENTS SPECIFICATION and/or TECHNICAL DOCUMENT, if this was a follow-up discovery session.',\n  'Use your knowledge of what our company offers and anything you remember about this client from earlier sessions.',\n  'Return ONLY the document in Markdown. The first line must be \"# <document title>\". Use headings, numbered requirements and tables where they help, and end with open questions.',\n  'Do not invent facts the transcript does not support; mark assumptions clearly. Refer to people by name, never with gendered pronouns.',\n].filter(Boolean).join('\\n');\n\nconst hash = (str) => { let h1 = 0xdeadbeef, h2 = 0x41c6ce57; for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); } h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909); return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36); };\nconst docKey = 'doc-' + hash(ev.id);\n\nreturn [{ json: { sessionId: s.sessionId, eventId: ev.id, docKey, owner, ownerName, subject, attendees, prompt, version: 1 } }];"
+      },
+      "id": "a3f1c2d4-0004-4b6e-9d01-5e7f8a9b0c04",
+      "name": "Meeting context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "agentId": {
+          "__rl": true,
+          "value": "UtrW56R7NhRDLGYl",
+          "mode": "list",
+          "cachedResultName": "Nova agent"
+        },
+        "message": "={{ $json.prompt }}",
+        "advanced": {
+          "session": {
+            "session": {
+              "sessionIdType": "customKey",
+              "sessionKey": "={{ $json.docKey }}"
+            }
+          }
+        }
+      },
+      "id": "a3f1c2d4-0005-4b6e-9d01-5e7f8a9b0c05",
+      "name": "Nova writes the document",
+      "type": "n8n-nodes-base.messageAnAgent",
+      "typeVersion": 3.1,
+      "position": [
+        880,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Meeting context').first().json;\nconst rev = $('Revision prompt').isExecuted ? $('Revision prompt').last().json : null;\nconst out = $input.first().json;\nconst md = String(out.output ?? out.text ?? out.response ?? '').trim();\nif (!md) throw new Error('Nova returned no document');\nconst m = md.match(/^#\\s+(.+)$/m);\nreturn [{ json: { ...ctx, version: rev?.version ?? 1, title: m ? m[1].trim() : `${ctx.subject} - document`, markdown: md } }];"
+      },
+      "id": "a3f1c2d4-0006-4b6e-9d01-5e7f8a9b0c06",
+      "name": "Title and markdown",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:7777/render-docx",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ title: $json.title, markdown: $json.markdown, subtitle: 'Prepared by Nova · Draft ' + $json.version + ' for review' }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          },
+          "timeout": 60000
+        }
+      },
+      "id": "a3f1c2d4-0007-4b6e-9d01-5e7f8a9b0c07",
+      "name": "Render .docx",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        -100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "WwopN0c608DpXot3",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Title and markdown').last().json.owner }}",
+        "subject": "=Nova draft: {{ $('Title and markdown').last().json.title }}",
+        "emailType": "html",
+        "message": "=<p>Hi {{ $('Title and markdown').last().json.ownerName }},</p>\n<p>Nova drafted <b>{{ $('Title and markdown').last().json.title }}</b> from the meeting \"{{ $('Title and markdown').last().json.subject }}\". Draft {{ $('Title and markdown').last().json.version }} is attached.</p>\n<p><a href=\"{{ $execution.resumeFormUrl }}\">Review this draft</a>: approve it, or send it back for rework with a comment.</p>\n<p>Nova</p>",
+        "options": {
+          "appendAttribution": false,
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {
+                "property": "data"
+              }
+            ]
+          }
+        }
+      },
+      "id": "a3f1c2d4-0008-4b6e-9d01-5e7f8a9b0c08",
+      "name": "Email the draft",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        -100
+      ],
+      "webhookId": "5e1f7b2a-8c3d-4a6e-9f10-2b4c6d8e0a12",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "rivMj2TPv5882DGI",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resume": "form",
+        "formTitle": "={{ 'Review: ' + $('Title and markdown').last().json.title }}",
+        "formDescription": "=Draft {{ $('Title and markdown').last().json.version }} is attached to Nova's email. Approve it, or choose Rework and tell Nova what to change.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Decision",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Approve"
+                  },
+                  {
+                    "option": "Rework"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Comment",
+              "fieldType": "textarea",
+              "placeholder": "What should Nova change?"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b7d1e3f5-2a4c-4e6a-8b0c-5d7f9a1b3c45",
+      "name": "Owner reviews the draft",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        -100
+      ],
+      "webhookId": "e4a6c8b0-3d5f-4b7a-9c1e-6f8a0b2c4d56"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1a1b2c3-0002-4000-8000-000000000003",
+              "leftValue": "={{ $json.data?.Decision ?? $json.Decision ?? '' }}",
+              "rightValue": "Approve",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "a3f1c2d4-0010-4b6e-9d01-5e7f8a9b0c10",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Title and markdown').last().json.owner }}",
+        "subject": "=Approved: {{ $('Title and markdown').last().json.title }}",
+        "emailType": "text",
+        "message": "=Thanks. \"{{ $('Title and markdown').last().json.title }}\" (draft {{ $('Title and markdown').last().json.version }}) is approved.\n\nNova",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "a3f1c2d4-0011-4b6e-9d01-5e7f8a9b0c11",
+      "name": "Confirm approval",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2200,
+        -200
+      ],
+      "webhookId": "2c4e6a8b-0d1f-4b3c-9e5a-7b9d1f3a5c34",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "rivMj2TPv5882DGI",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const doc = $('Title and markdown').last().json;\nconst r = $input.first().json;\nconst comment = String(r.data?.Comment ?? r.Comment ?? '').trim() || '(no comment given)';\nreturn [{ json: { ...doc, version: (doc.version || 1) + 1, prompt: `The meeting owner reviewed your draft \"${doc.title}\" and asked for changes:\\n${comment}\\n\\nCurrent draft:\\n${doc.markdown}\\n\\nReturn ONLY the complete revised document in Markdown; the first line must be \"# <document title>\".` } }];"
+      },
+      "id": "a3f1c2d4-0012-4b6e-9d01-5e7f8a9b0c12",
+      "name": "Revision prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        60
+      ]
+    }
+  ],
+  "connections": {
+    "Session ended": {
+      "main": [
+        [
+          {
+            "node": "Worth a document?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Worth a document?": {
+      "main": [
+        [
+          {
+            "node": "Nova's calendar around the meeting",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Nova's calendar around the meeting": {
+      "main": [
+        [
+          {
+            "node": "Meeting context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Meeting context": {
+      "main": [
+        [
+          {
+            "node": "Nova writes the document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nova writes the document": {
+      "main": [
+        [
+          {
+            "node": "Title and markdown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Title and markdown": {
+      "main": [
+        [
+          {
+            "node": "Render .docx",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render .docx": {
+      "main": [
+        [
+          {
+            "node": "Email the draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email the draft": {
+      "main": [
+        [
+          {
+            "node": "Owner reviews the draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Confirm approval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Revision prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Revision prompt": {
+      "main": [
+        [
+          {
+            "node": "Nova writes the document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Owner reviews the draft": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
