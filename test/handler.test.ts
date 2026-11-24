@@ -53,7 +53,9 @@ test('N8nHandler posts the payload and returns the reply', async () => {
     const { message, ...rest } = seen as unknown as N8nPayload;
     assert.match(message, /Sam Naidoo has just asked you out loud .*"what's on the agenda\?"/);
     assert.match(message, /Nova \(you, earlier chat reply\): Kabelo said production needs a fix\./);
-    assert.match(message, /never with gendered pronouns/);
+    assert.match(message, /never refer to anyone with gendered pronouns/);
+    assert.match(message, /no greeting and do not start with or add the asker's name/);
+    assert.doesNotMatch(message, /Address the speaker by first name/);
     assert.deepEqual(rest, {
       meeting: 'test',
       speaker: 'Sam Naidoo',

@@ -40,7 +40,8 @@ export function buildAgentMessage(p: Omit<N8nPayload, 'message'>): string {
     '',
     'Your answer is posted in the meeting chat, so reply in plain text: at most three short sentences or a short bulleted list, no headings or tables.',
     'Answer questions about the meeting only from the transcript; if it does not contain the answer, say so briefly.',
-    'Refer to people by name, never with gendered pronouns. Address the speaker by first name when it reads naturally.',
+    'Answer directly like a colleague in the chat: no greeting and do not start with or add the asker\'s name.',
+    'Use people\'s names only to say who said what, and never refer to anyone with gendered pronouns.',
   ].join('\n');
 }
 
