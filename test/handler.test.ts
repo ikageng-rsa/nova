@@ -50,7 +50,11 @@ test('N8nHandler posts the payload and returns the reply', async () => {
   try {
     const h = new N8nHandler({ url: s.url, token: 'secret', timeoutMs: 5000, meeting: 'test', botName: 'Nova' });
     assert.equal(await h.handle(req), 'Item 1 is the production fix.');
-    assert.deepEqual(seen, {
+    const { message, ...rest } = seen as unknown as N8nPayload;
+    assert.match(message, /Sam Naidoo has just asked you out loud .*"what's on the agenda\?"/);
+    assert.match(message, /Nova \(you, earlier chat reply\): Kabelo said production needs a fix\./);
+    assert.match(message, /never with gendered pronouns/);
+    assert.deepEqual(rest, {
       meeting: 'test',
       speaker: 'Sam Naidoo',
       request: "what's on the agenda?",

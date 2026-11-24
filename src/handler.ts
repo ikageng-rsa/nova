@@ -27,6 +27,21 @@ export interface N8nPayload {
   heard: string;
   ts: string;
   context: string[];
+  message: string;
+}
+
+export function buildAgentMessage(p: Omit<N8nPayload, 'message'>): string {
+  return [
+    `${p.speaker} has just asked you out loud in a Microsoft Teams meeting: "${p.request}"`,
+    '',
+    'Recent meeting transcript from live captions (oldest first). Expect recognition errors and read past them.',
+    'Lines marked "(you, earlier chat reply)" are your own previous answers in this meeting.',
+    p.context.length ? p.context.join('\n') : '(nothing said yet)',
+    '',
+    'Your answer is posted in the meeting chat, so reply in plain text: at most three short sentences or a short bulleted list, no headings or tables.',
+    'Answer questions about the meeting only from the transcript; if it does not contain the answer, say so briefly.',
+    'Refer to people by name, never with gendered pronouns. Address the speaker by first name when it reads naturally.',
+  ].join('\n');
 }
 
 export class N8nHandler implements RequestHandler {
@@ -34,7 +49,7 @@ export class N8nHandler implements RequestHandler {
   constructor(private readonly opts: N8nOptions) {}
 
   async handle(req: WakeRequest): Promise<string | null> {
-    const payload: N8nPayload = {
+    const base = {
       meeting: this.opts.meeting,
       speaker: req.speaker,
       request: req.request,
@@ -44,6 +59,7 @@ export class N8nHandler implements RequestHandler {
         l.speaker === this.opts.botName ? `${l.speaker} (you, earlier chat reply): ${l.text}` : `${l.speaker}: ${l.text}`,
       ),
     };
+    const payload: N8nPayload = { ...base, message: buildAgentMessage(base) };
     try {
       const res = await fetch(this.opts.url, {
         method: 'POST',
