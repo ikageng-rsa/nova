@@ -1,0 +1,47 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import JSZip from 'jszip';
+import { docxFilename, markdownToDocx } from '../src/docx';
+
+const MD = `# Proposal: Acme portal
+
+## Background
+Acme wants **faster onboarding** and *fewer* manual steps. R&D & Ops agree.
+
+## Scope
+1. Customer portal
+2. Status tracking
+   - Reject flow fix
+- Reporting
+
+| Item | Estimate |
+| --- | --- |
+| Portal | 6 weeks |
+
+See [the brief](https://example.com/brief).
+`;
+
+async function documentXml(buf: Buffer): Promise<string> {
+  const zip = await JSZip.loadAsync(buf);
+  return zip.file('word/document.xml')!.async('string');
+}
+
+test('renders a valid .docx with the title block and body content', async () => {
+  const buf = await markdownToDocx(MD, { title: 'Proposal: Acme portal', subtitle: 'Draft for review', date: '2026-11-24' });
+  assert.equal(buf.subarray(0, 2).toString(), 'PK');
+  const xml = await documentXml(buf);
+  for (const text of ['Proposal: Acme portal', 'Draft for review', '2026-11-24', 'Background', 'faster onboarding', 'Customer portal', 'Reject flow fix', 'Portal', '6 weeks', 'the brief']) {
+    assert.ok(xml.includes(text), `missing "${text}"`);
+  }
+  assert.ok(xml.includes('R&amp;D &amp; Ops'));
+  assert.ok(!xml.includes('&amp;amp;'));
+  assert.equal(xml.split('Proposal: Acme portal').length - 1, 1);
+  assert.ok(xml.includes('<w:b/>'));
+  assert.ok(xml.includes('<w:tbl>'));
+  assert.ok(xml.includes('w:hyperlink'));
+});
+
+test('docxFilename makes a safe file name', () => {
+  assert.equal(docxFilename('Proposal: Acme / Portal?'), 'Proposal Acme Portal.docx');
+  assert.equal(docxFilename('***'), 'document.docx');
+});

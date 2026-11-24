@@ -130,6 +130,27 @@ test('token is required when set; /health stays open', async () => {
   }
 });
 
+test('POST /render-docx returns the rendered file', async () => {
+  const t = await startService({
+    renderDocx: async (md, meta) => Buffer.from(`DOCX:${meta.title}:${md}`),
+  });
+  try {
+    const port = (t.svc.server.address() as AddressInfo).port;
+    const res = await fetch(`http://127.0.0.1:${port}/render-docx`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 'BRS: Acme', markdown: '# Hi' }),
+    });
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type') ?? '', /wordprocessingml/);
+    assert.match(res.headers.get('content-disposition') ?? '', /filename="BRS Acme\.docx"/);
+    assert.equal(await res.text(), 'DOCX:BRS: Acme:# Hi');
+    assert.equal((await t.call('POST', '/render-docx', { title: 'x' })).status, 400);
+  } finally {
+    await t.close();
+  }
+});
+
 test('bad JSON and unknown routes get clean errors', async () => {
   const t = await startService();
   try {

@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { MeetingMeta, SessionInfo, SessionResult } from './session';
+import { docxFilename } from './docx';
 
 export interface SessionLike {
   readonly id: string;
@@ -14,6 +15,7 @@ export interface JoinServerOptions {
   maxSessions: number;
   createSession(meta: MeetingMeta): SessionLike;
   onEnded(result: SessionResult): Promise<unknown>;
+  renderDocx?(markdown: string, meta: { title: string; subtitle?: string; date?: string }): Promise<Buffer>;
   log: { info(...a: unknown[]): void; warn(...a: unknown[]): void };
 }
 
@@ -116,6 +118,26 @@ export function createJoinServer(opts: JoinServerOptions): {
         }
         const s = start(meta);
         return send(res, 202, { sessionId: s.id });
+      }
+
+      if (req.method === 'POST' && path === '/render-docx' && opts.renderDocx) {
+        const b = (await readJson(req, 2 * 1024 * 1024)) as Record<string, unknown>;
+        const markdown = typeof b.markdown === 'string' ? b.markdown : '';
+        const title = typeof b.title === 'string' ? b.title.trim() : '';
+        if (!markdown.trim() || !title) return send(res, 400, { error: 'markdown and title are required' });
+        const meta = {
+          title,
+          subtitle: typeof b.subtitle === 'string' ? b.subtitle : undefined,
+          date: typeof b.date === 'string' ? b.date : undefined,
+        };
+        const file = await opts.renderDocx(markdown, meta);
+        const name = docxFilename(typeof b.filename === 'string' && b.filename.trim() ? b.filename.replace(/\.docx$/i, '') : title);
+        res.writeHead(200, {
+          'content-type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'content-disposition': `attachment; filename="${name.replace(/"/g, '')}"`,
+          'content-length': file.length,
+        });
+        return res.end(file);
       }
 
       if (req.method === 'GET' && path === '/sessions') {
