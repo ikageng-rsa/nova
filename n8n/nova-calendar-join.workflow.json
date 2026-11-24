@@ -1,0 +1,399 @@
+{
+  "name": "Nova calendar join",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7-17 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "e1a2b3c4-0001-4d5e-8f60-718293a4b501",
+      "name": "Every hour on workdays",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "e1a2b3c4-0002-4d5e-8f60-718293a4b502",
+      "name": "Test run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "primary",
+          "mode": "list",
+          "cachedResultName": "primary"
+        },
+        "returnAll": true,
+        "timeMin": "={{ $now.startOf(\"hour\").toISO() }}",
+        "timeMax": "={{ $now.startOf(\"hour\").plus({ hours: 1 }).toISO() }}",
+        "options": {}
+      },
+      "id": "e1a2b3c4-0003-4d5e-8f60-718293a4b503",
+      "name": "Nova's meetings this hour",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        240,
+        100
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "TtZd2pzfJbXGtxc6",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const teamsLink = (ev) => {\n  const text = [ev.location, ev.description, JSON.stringify(ev.conferenceData || {})].join('\\n').replace(/&amp;/g, '&');\n  const m = text.match(/https:\\/\\/teams\\.(?:microsoft\\.com|live\\.com|cloud\\.microsoft)\\/(?:meet\\/\\d+(?:\\?p=[\\w-]+)?|l\\/meetup-join\\/[^\\s\"<>]+)/i);\n  return m ? m[0] : null;\n};\n\nconst from = new Date();\nfrom.setMinutes(0, 0, 0);\nconst to = new Date(from.getTime() + 3600e3);\nconst JOIN_EARLY_MS = 2 * 60e3;\n\nconst out = [];\nfor (const ev of $input.all().map((i) => i.json)) {\n  if (!ev || !ev.id || ev.status === 'cancelled' || !ev.start?.dateTime) continue;\n  const start = new Date(ev.start.dateTime);\n  if (start < from || start >= to) continue;\n  if ((ev.attendees || []).some((a) => a.self && a.responseStatus === 'declined')) continue;\n  const meetingUrl = teamsLink(ev);\n  if (!meetingUrl) continue;\n  out.push({ eventId: ev.id, summary: ev.summary || 'Untitled meeting', start: start.toISOString(), meetingUrl, joinAt: new Date(start.getTime() - JOIN_EARLY_MS).toISOString() });\n}\nout.sort((a, b) => a.start.localeCompare(b.start));\nreturn out.map((json) => ({ json }));"
+      },
+      "id": "e1a2b3c4-0004-4d5e-8f60-718293a4b504",
+      "name": "Teams meetings to join",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "e1a2b3c4-0005-4d5e-8f60-718293a4b505",
+      "name": "One meeting at a time",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        720,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "specificTime",
+        "dateTime": "={{ $json.joinAt }}"
+      },
+      "id": "e1a2b3c4-0006-4d5e-8f60-718293a4b506",
+      "name": "Wait until just before it starts",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        200
+      ],
+      "webhookId": "f2b3c4d5-0006-4e6f-9071-8293a4b5c606"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "calendar": {
+          "__rl": true,
+          "value": "primary",
+          "mode": "list",
+          "cachedResultName": "primary"
+        },
+        "eventId": "={{ $json.eventId }}",
+        "options": {}
+      },
+      "id": "e1a2b3c4-0007-4d5e-8f60-718293a4b507",
+      "name": "Is it still on?",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        1200,
+        200
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "TtZd2pzfJbXGtxc6",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const teamsLink = (ev) => {\n  const text = [ev.location, ev.description, JSON.stringify(ev.conferenceData || {})].join('\\n').replace(/&amp;/g, '&');\n  const m = text.match(/https:\\/\\/teams\\.(?:microsoft\\.com|live\\.com|cloud\\.microsoft)\\/(?:meet\\/\\d+(?:\\?p=[\\w-]+)?|l\\/meetup-join\\/[^\\s\"<>]+)/i);\n  return m ? m[0] : null;\n};\n\nconst plan = $('Wait until just before it starts').last().json;\nconst ev = $input.first().json;\nconst JOIN_EARLY_MS = 2 * 60e3;\nconst now = Date.now();\nconst skip = (reason) => [{ json: { ...plan, action: 'skip', reason } }];\n\nif (!ev || ev.error || !ev.id || ev.status === 'cancelled') return skip('cancelled or removed');\nif ((ev.attendees || []).some((a) => a.self && a.responseStatus === 'declined')) return skip('Nova declined');\nconst meetingUrl = teamsLink(ev) || plan.meetingUrl;\nif (!ev.start?.dateTime) return skip('no start time');\nconst start = Date.parse(ev.start.dateTime);\nconst end = Date.parse(ev.end?.dateTime || ev.start.dateTime);\nif (end <= now) return skip('already over');\nconst joinAt = start - JOIN_EARLY_MS;\nif (joinAt - now > 60e3) {\n  return [{ json: { ...plan, meetingUrl, start: new Date(start).toISOString(), joinAt: new Date(joinAt).toISOString(), action: 'later' } }];\n}\nreturn [{ json: { ...plan, meetingUrl, action: 'join' } }];"
+      },
+      "id": "e1a2b3c4-0008-4d5e-8f60-718293a4b508",
+      "name": "Join, wait or skip",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "r1",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "join",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Join"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "r2",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "later",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Moved later"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "r3",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "skip",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Skip"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e1a2b3c4-0009-4d5e-8f60-718293a4b509",
+      "name": "Decision",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1680,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:7777/join",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ meetingUrl: $json.meetingUrl, eventId: $json.eventId }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "e1a2b3c4-0010-4d5e-8f60-718293a4b510",
+      "name": "Tell the bot to join",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1920,
+        100
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "WwopN0c608DpXot3",
+          "name": "Header Auth account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every hour on workdays": {
+      "main": [
+        [
+          {
+            "node": "Nova's meetings this hour",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test run": {
+      "main": [
+        [
+          {
+            "node": "Nova's meetings this hour",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nova's meetings this hour": {
+      "main": [
+        [
+          {
+            "node": "Teams meetings to join",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Teams meetings to join": {
+      "main": [
+        [
+          {
+            "node": "One meeting at a time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One meeting at a time": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Wait until just before it starts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait until just before it starts": {
+      "main": [
+        [
+          {
+            "node": "Is it still on?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is it still on?": {
+      "main": [
+        [
+          {
+            "node": "Join, wait or skip",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Join, wait or skip": {
+      "main": [
+        [
+          {
+            "node": "Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decision": {
+      "main": [
+        [
+          {
+            "node": "Tell the bot to join",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait until just before it starts",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "One meeting at a time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tell the bot to join": {
+      "main": [
+        [
+          {
+            "node": "One meeting at a time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Johannesburg"
+  }
+}
