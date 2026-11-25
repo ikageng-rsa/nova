@@ -163,7 +163,15 @@ export class MeetingSession {
       this.status = 'in_meeting';
       this.joinedAt = new Date();
 
-      const on = await enableCaptions(page, cfg);
+      let on = false;
+      for (let attempt = 1; attempt <= 3 && !on; attempt++) {
+        if (attempt > 1) {
+          log.warn(`[${this.id}] captions not on yet; trying again in 10s (attempt ${attempt} of 3)`);
+          await page.keyboard.press('Escape').catch(() => {});
+          await this.sleep(10_000);
+        }
+        on = await enableCaptions(page, cfg);
+      }
       if (on) await setSpokenLanguage(page, cfg);
       else log.warn(`[${this.id}] captions not confirmed on; capture will still watch for the caption container`);
       await dumpDebug(page, cfg, on ? 'captions-on' : 'captions-off', 'states');

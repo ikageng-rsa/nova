@@ -312,7 +312,7 @@ export class CaptionCapture {
           ` [batches so far: ${this.batches}, action: ${this.cfg.healthAction}]`,
       );
       try {
-        if (this.cfg.healthAction === 'reenable' || (this.containerMissing && this.cfg.healthAction !== 'warn')) {
+        if (this.cfg.healthAction === 'reenable' || this.containerMissing) {
           const ok = await this.opts.reenableCaptions();
           log.info(`health: re-enable captions -> ${ok ? 'ok' : 'failed'}`);
           await this.restart();
