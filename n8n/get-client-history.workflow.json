@@ -1,0 +1,127 @@
+{
+  "name": "Get client history",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "eventId",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "e1d1b2c3-0001-4d5e-8f60-718293a4b5c1",
+      "name": "Called by Nova",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gdPqerJib7vkfoCN",
+          "cachedResultName": "Meetings",
+          "cachedResultUrl": "/projects/2BOeXFjpFnprQJVk/datatables/gdPqerJib7vkfoCN"
+        },
+        "returnAll": true
+      },
+      "id": "e1d1b2c3-0002-4d5e-8f60-718293a4b5c2",
+      "name": "Meetings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "ncpbsHKkZl8mlNF6",
+          "cachedResultName": "Clients",
+          "cachedResultUrl": "/projects/2BOeXFjpFnprQJVk/datatables/ncpbsHKkZl8mlNF6"
+        },
+        "returnAll": true
+      },
+      "id": "e1d1b2c3-0003-4d5e-8f60-718293a4b5c3",
+      "name": "Clients",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const LIMIT = 10;\nconst id = String($('Called by Nova').first().json.eventId || '').trim();\nconst meetings = $('Meetings').all().map((i) => i.json).filter((r) => r && r.event);\nconst clients = $('Clients').all().map((i) => i.json).filter((c) => c && c.id != null);\nconst say = (history) => [{ json: { history } }];\n\nif (!id) return say('Give the eventId of the meeting you are working on.');\nconst me = meetings.find((r) => r.event === id);\nif (!me) return say(`No meeting with eventId \"${id}\" is on record.`);\nif (!me.client) return say(`\"${me.subject}\" has no client on record (it may be an internal meeting), so there is no client history.`);\nconst client = clients.find((c) => String(c.id) === String(me.client));\nconst name = client ? client.name : `client ${me.client}`;\n\nconst LABELS = { proposal: 'Proposal', brs: 'BRS', 'tech-spec': 'Technical document', none: 'no document' };\nconst earlier = meetings\n  .filter((r) => String(r.client) === String(me.client) && r.event !== id)\n  .sort((a, b) => String(b.date).localeCompare(String(a.date)));\nconst shown = earlier.slice(0, LIMIT);\nconst line = (r) => {\n  const doc = !r.documentType ? 'no document yet' : r.documentType === 'none' ? 'no document' : `${LABELS[r.documentType] || r.documentType} v${r.latestVersion} (${r.status})`;\n  return `- ${String(r.date).slice(0, 10)} \"${r.subject}\": ${doc}\\n  Summary: ${String(r.summary || '').trim() || '(none recorded)'}`;\n};\n\nreturn say([\n  `Client: ${name}${client && client.notes ? ` (${client.notes})` : ''}`,\n  earlier.length\n    ? `Earlier meetings with ${name}, newest first${earlier.length > LIMIT ? ` (latest ${LIMIT} of ${earlier.length})` : ''}:\\n${shown.map(line).join('\\n')}`\n    : `No earlier meetings with ${name} are on record; this is the first.`,\n].join('\\n'));"
+      },
+      "id": "e1d1b2c3-0004-4d5e-8f60-718293a4b5c4",
+      "name": "Client history",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Called by Nova": {
+      "main": [
+        [
+          {
+            "node": "Meetings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Meetings": {
+      "main": [
+        [
+          {
+            "node": "Clients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clients": {
+      "main": [
+        [
+          {
+            "node": "Client history",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Johannesburg"
+  }
+}
