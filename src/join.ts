@@ -252,7 +252,13 @@ async function fillPrejoin(page: Page, cfg: Config): Promise<boolean> {
       throw new JoinError('ERROR', `Join button is disabled${msg ? `: ${msg}` : ' (no validation message found)'}`);
     }
   }
-  const clicked = await clickFirst(page, selectors.prejoin.joinButton, 'Join button', 5_000);
+  let clicked: string | null;
+  try {
+    clicked = await clickFirst(page, selectors.prejoin.joinButton, 'Join button', 5_000);
+  } catch (e) {
+    log.warn(`Join click did not finish (${(e as Error).message.split('\n')[0]}); assuming it went through and watching the meeting state`);
+    return true;
+  }
   if (!clicked) {
     log.warn('Join button not found');
     return false;
