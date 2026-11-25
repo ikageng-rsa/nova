@@ -41,7 +41,10 @@ async function answer(): Promise<void> {
     process.stdout.write(`           ... Nova called (heard "${req.matched}")`);
     try {
       const reply = dry ? null : await handler.handle(req);
-      if (dry) process.stdout.write(` [dry] said: "${req.utterance}", context ${req.context.length} lines`);
+      if (dry) {
+        const first = req.context[0] ? `${req.context[0].speaker}: ${req.context[0].text.slice(0, 50)}` : '-';
+        process.stdout.write(` [dry] said: "${req.utterance}", context ${req.context.length} lines (${req.contextSince}, ${req.omitted} omitted) from "${first}"`);
+      }
       console.log(` ${((Date.now() - t) / 1000).toFixed(1)}s`);
       if (reply) {
         console.log(`${clock()}  Nova (chat): ${reply}`);
