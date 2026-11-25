@@ -6,8 +6,17 @@ $log = Join-Path $repo 'debug\serve.log'
 
 Add-Type -TypeDefinition @'
 using System;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Threading;
 public static class NovaJob {
+  public static void ExitWithParent(int parentId) {
+    Process parent;
+    try { parent = Process.GetProcessById(parentId); } catch { return; }
+    var t = new Thread(() => { parent.WaitForExit(); Environment.Exit(0); });
+    t.IsBackground = true;
+    t.Start();
+  }
   [StructLayout(LayoutKind.Sequential)] struct BASIC { public long a, b; public uint LimitFlags; public UIntPtr c, d; public uint e; public UIntPtr f; public uint g, h; }
   [StructLayout(LayoutKind.Sequential)] struct IO { public ulong a, b, c, d, e, f; }
   [StructLayout(LayoutKind.Sequential)] struct EXTENDED { public BASIC Basic; public IO Io; public UIntPtr i, j, k, l; }
@@ -26,6 +35,13 @@ public static class NovaJob {
 }
 '@
 $inJob = [NovaJob]::KillChildrenWithMe()
+$parentId = (Get-CimInstance Win32_Process -Filter "ProcessId = $PID").ParentProcessId
+[NovaJob]::ExitWithParent([int]$parentId)
+
+$older = @(Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" |
+  Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like '*serve-forever.ps1*' })
+foreach ($p in $older) { taskkill /F /PID $p.ProcessId 2>$null | Out-Null }
+if ($older.Count) { Start-Sleep -Seconds 3 }
 
 function Stop-LeftoverService {
   $left = @(Get-CimInstance Win32_Process -Filter "Name = 'cmd.exe'" |
