@@ -106,6 +106,7 @@ function listener(extra: Partial<ConstructorParameters<typeof WakeListener>[0]> 
     emptyWaitMs: 8000,
     cooldownMs: 5000,
     contextLines: 3,
+    maxContextLines: 10,
     allowSpeakers: [],
     onRequest: (r) => out.push(r),
     ...extra,
@@ -194,6 +195,65 @@ test("the bot's own replies added with addContext appear in the next request's c
     'Nova: So far: greetings only.',
     'Nova: Agentel here, ready.',
   ]);
+});
+
+test('each request carries everything since the previous request', () => {
+  const { l, out } = listener();
+  for (let i = 1; i <= 5; i++) l.onLine(line('B', `early ${i}`), i);
+  l.onLine(line('A', 'Agentel, recap so far'), 100);
+  l.flush();
+  assert.equal(out[0].contextSince, 'start');
+  assert.deepEqual(out[0].context.map((c) => c.text), ['early 1', 'early 2', 'early 3', 'early 4', 'early 5']);
+  for (let i = 1; i <= 8; i++) l.onLine(line('B', `middle ${i}`), 1000 + i);
+  l.onLine(line('A', 'Agentel, and now?'), 20_000);
+  l.flush();
+  assert.equal(out[1].contextSince, 'previous');
+  assert.equal(out[1].omitted, 0);
+  assert.deepEqual(out[1].context.map((c) => c.text), Array.from({ length: 8 }, (_, i) => `middle ${i + 1}`));
+});
+
+test('at least contextLines go with every request, even right after the previous one', () => {
+  const { l, out } = listener();
+  l.onLine(line('B', 'one'), 0);
+  l.onLine(line('B', 'two'), 10);
+  l.onLine(line('A', 'Agentel, first'), 20);
+  l.onLine(line('B', 'three'), 30);
+  l.onLine(line('C', 'Agentel, second'), 40);
+  l.flush();
+  assert.deepEqual(out[1].context.map((c) => c.text), ['two', 'Agentel, first', 'three']);
+});
+
+test('a long stretch is capped at maxContextLines and says how much was left out', () => {
+  const { l, out } = listener();
+  for (let i = 1; i <= 25; i++) l.onLine(line('B', `line ${i}`), i);
+  l.onLine(line('A', 'Agentel, what did we decide?'), 100);
+  l.flush();
+  assert.equal(out[0].context.length, 10);
+  assert.equal(out[0].context[0].text, 'line 16');
+  assert.equal(out[0].omitted, 15);
+});
+
+test('a mention Nova stays silent on still counts: the next request starts after it', () => {
+  const { l, out } = listener({ requireStart: false, contextLines: 0 });
+  l.onLine(line('B', 'before'), 0);
+  l.onLine(line('A', 'So Agentel will send the notes'), 10);
+  l.onLine(line('B', 'after'), 20);
+  l.onLine(line('A', 'Agentel, summarise'), 10_000);
+  l.flush();
+  assert.equal(out.length, 2);
+  assert.deepEqual(out[1].context.map((c) => c.text), ['after']);
+});
+
+test('a wake ignored by the cooldown does not move the starting point', () => {
+  const { l, out } = listener({ contextLines: 0 });
+  l.onLine(line('A', 'Agentel, first'), 0);
+  l.onLine(line('B', 'x'), 100);
+  l.onLine(line('A', 'Agentel, ignored'), 2000);
+  l.onLine(line('B', 'y'), 3000);
+  l.onLine(line('A', 'Agentel, second'), 10_000);
+  l.flush();
+  assert.deepEqual(out.map((r) => r.request), ['first', 'second']);
+  assert.deepEqual(out[1].context.map((c) => c.text), ['x', 'Agentel, ignored', 'y']);
 });
 
 test('cooldown ignores a repeat wake from the same speaker', () => {

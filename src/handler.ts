@@ -28,6 +28,8 @@ export interface N8nPayload {
   heard: string;
   ts: string;
   context: string[];
+  contextSince: 'start' | 'previous';
+  omitted: number;
   message: string;
 }
 
@@ -37,7 +39,10 @@ export function buildAgentMessage(p: Omit<N8nPayload, 'message'>): string {
     'This may or may not be addressed to you: people also mention you in passing ("Nova will send the notes", "as Nova said"). Decide from what was said and the recent transcript whether they want something from you right now.',
     'If they only said your name (for example "Nova?"), they are most likely waiting for an answer to something they asked you just before, which the captions may have misheard (for example as "Noah"): answer that.',
     '',
-    'Recent meeting transcript from live captions (oldest first). Expect recognition errors and read past them.',
+    p.contextSince === 'start'
+      ? 'Meeting transcript so far, from live captions (oldest first). Expect recognition errors and read past them.'
+      : 'Meeting transcript since your previous request in this meeting, from live captions (oldest first); earlier parts of the meeting are in this conversation above, and the first few lines may repeat ones you have seen. Expect recognition errors and read past them.',
+    p.omitted ? `(${p.omitted} earlier lines since your previous request were too many to include; you have not seen them.)` : null,
     'Lines marked "(you, earlier chat reply)" are your own previous answers in this meeting.',
     p.context.length ? p.context.join('\n') : '(nothing said yet)',
     '',
@@ -50,7 +55,9 @@ export function buildAgentMessage(p: Omit<N8nPayload, 'message'>): string {
     '- Answer questions about the meeting only from the transcript; if it does not contain the answer, say so briefly.',
     "- Answer directly like a colleague in the chat: no greeting, and do not start with or add the asker's name.",
     "- Use people's names only to say who said what, and never refer to anyone with gendered pronouns.",
-  ].join('\n');
+  ]
+    .filter((l) => l != null)
+    .join('\n');
 }
 
 export class N8nHandler implements RequestHandler {
@@ -68,6 +75,8 @@ export class N8nHandler implements RequestHandler {
       context: req.context.map((l) =>
         l.speaker === this.opts.botName ? `${l.speaker} (you, earlier chat reply): ${l.text}` : `${l.speaker}: ${l.text}`,
       ),
+      contextSince: req.contextSince ?? 'start',
+      omitted: req.omitted ?? 0,
     };
     const payload: N8nPayload = { ...base, message: buildAgentMessage(base) };
     try {

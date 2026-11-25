@@ -118,6 +118,8 @@ export interface WakeRequest {
   matched: string;
   ts: string;
   context: CommittedLine[];
+  contextSince: 'start' | 'previous';
+  omitted: number;
 }
 
 export interface ListenerOptions extends WakeConfig {
@@ -125,6 +127,7 @@ export interface ListenerOptions extends WakeConfig {
   emptyWaitMs: number;
   cooldownMs: number;
   contextLines: number;
+  maxContextLines: number;
   allowSpeakers: string[];
   onRequest: (req: WakeRequest) => void;
   onDebug?: (msg: string) => void;
@@ -138,12 +141,19 @@ interface Pending {
   said: string[];
   lastAt: number;
   context: CommittedLine[];
+  contextSince: 'start' | 'previous';
+  omitted: number;
 }
+
+const HISTORY_LINES = 1000;
 
 export class WakeListener {
   private pending: Pending | null = null;
   private history: CommittedLine[] = [];
   private lastWake = new Map<string, number>();
+  private heard = 0;
+  private heardAtLastRequest = 0;
+  private requestsSent = 0;
 
   constructor(private readonly opts: ListenerOptions) {}
 
@@ -168,6 +178,8 @@ export class WakeListener {
       } else {
         this.lastWake.set(line.speaker, now);
         this.debug(`wake "${hit.matched}" from ${line.speaker}: "${hit.rest}"`);
+        const since = this.heard - this.heardAtLastRequest;
+        const take = Math.min(Math.max(since, this.opts.contextLines), this.opts.maxContextLines);
         this.pending = {
           speaker: line.speaker,
           matched: hit.matched,
@@ -175,7 +187,9 @@ export class WakeListener {
           parts: hit.rest ? [hit.rest] : [],
           said: [line.text],
           lastAt: now,
-          context: this.history.slice(-this.opts.contextLines),
+          context: take > 0 ? this.history.slice(-take) : [],
+          contextSince: this.requestsSent ? 'previous' : 'start',
+          omitted: Math.max(0, since - this.opts.maxContextLines),
         };
       }
     }
@@ -204,7 +218,18 @@ export class WakeListener {
     const request = p.parts.join(' ').replace(/\s+/g, ' ').trim();
     const utterance = p.said.join(' ').replace(/\s+/g, ' ').trim();
     if (!request) this.debug(`wake from ${p.speaker} with no request; sending the bare call`);
-    this.opts.onRequest({ speaker: p.speaker, request, utterance, matched: p.matched, ts: p.ts, context: p.context });
+    this.heardAtLastRequest = this.heard;
+    this.requestsSent++;
+    this.opts.onRequest({
+      speaker: p.speaker,
+      request,
+      utterance,
+      matched: p.matched,
+      ts: p.ts,
+      context: p.context,
+      contextSince: p.contextSince,
+      omitted: p.omitted,
+    });
   }
 
   private allowed(speaker: string): boolean {
@@ -214,7 +239,8 @@ export class WakeListener {
 
   private remember(line: CommittedLine): void {
     this.history.push(line);
-    if (this.history.length > 200) this.history.shift();
+    this.heard++;
+    if (this.history.length > HISTORY_LINES) this.history.shift();
   }
 
   private debug(msg: string): void {

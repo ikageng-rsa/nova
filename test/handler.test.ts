@@ -24,6 +24,8 @@ const req: WakeRequest = {
     { speaker: 'Kabelo Ndlovu', text: 'We should fix production.', ts: '2026-11-23T20:53:00.000Z' },
     { speaker: 'Nova', text: 'Kabelo said production needs a fix.', ts: '2026-11-23T20:53:30.000Z' },
   ],
+  contextSince: 'start',
+  omitted: 0,
 };
 
 async function withServer(handler: (body: N8nPayload, raw: IncomingMessage) => [number, string, number?]) {
@@ -71,11 +73,25 @@ test('N8nHandler posts the payload and returns the reply', async () => {
         'Kabelo Ndlovu: We should fix production.',
         'Nova (you, earlier chat reply): Kabelo said production needs a fix.',
       ],
+      contextSince: 'start',
+      omitted: 0,
     });
+    assert.match(message, /Meeting transcript so far, from live captions/);
+    assert.doesNotMatch(message, /were too many to include/);
     assert.equal(token, 'secret');
   } finally {
     await s.close();
   }
+});
+
+test('later requests say the transcript runs from the previous request, and what the cap left out', async () => {
+  const { buildAgentMessage } = await import('../src/handler');
+  const base = { meeting: 'm', speaker: 'A', request: 'and now?', said: 'Nova, and now?', heard: 'Nova', ts: 't', context: ['B: hi'] };
+  const later = buildAgentMessage({ ...base, contextSince: 'previous', omitted: 0 });
+  assert.match(later, /since your previous request in this meeting.*earlier parts of the meeting are in this conversation above/);
+  assert.doesNotMatch(later, /too many to include/);
+  const capped = buildAgentMessage({ ...base, contextSince: 'previous', omitted: 42 });
+  assert.match(capped, /\(42 earlier lines since your previous request were too many to include; you have not seen them\.\)/);
 });
 
 test('parseAgentReply: the structured decision, the same JSON inside text or fences, and plain text', async () => {

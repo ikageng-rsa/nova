@@ -45,6 +45,7 @@ export interface Config {
     emptyWaitMs: number;
     cooldownMs: number;
     contextLines: number;
+    maxContextLines: number;
     allowSpeakers: string[];
   };
   handler: 'ack' | 'n8n';
@@ -198,6 +199,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): Config {
       emptyWaitMs: num('WAKE_EMPTY_WAIT_MS', 15000),
       cooldownMs: num('WAKE_COOLDOWN_MS', 5000),
       contextLines: num('WAKE_CONTEXT_LINES', 20),
+      maxContextLines: Math.max(1, num('WAKE_MAX_CONTEXT_LINES', 150)),
       allowSpeakers: list('WAKE_ALLOW_SPEAKERS', []),
     },
     handler: resolveHandler(),
