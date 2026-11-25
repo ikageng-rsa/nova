@@ -5,7 +5,7 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "nova-ask",
-        "responseMode": "lastNode",
+        "responseMode": "responseNode",
         "options": {},
         "authentication": "headerAuth"
       },
@@ -51,6 +51,34 @@
       ],
       "id": "50d8467e-3c13-4cbd-8c6c-f0cad01eedcb",
       "name": "Message an Agent"
+    },
+    {
+      "parameters": {
+        "jsCode": "const out = $input.first().json;\nconst text = String(out.output ?? out.text ?? out.response ?? '').trim()\n  .replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/, '').trim();\ntry {\n  const j = JSON.parse(text);\n  if (j && typeof j === 'object' && typeof j.reply === 'boolean') {\n    const message = String(j.message ?? '').trim();\n    return [{ json: { reply: j.reply && !!message, message } }];\n  }\n} catch (e) {\n}\nreturn [{ json: { reply: !!text, message: text } }];"
+      },
+      "id": "b1c2d3e4-0001-4f5a-8b6c-7d8e9f0a1b21",
+      "name": "Shape the reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ reply: $json.reply, message: $json.message }) }}",
+        "options": {}
+      },
+      "id": "b1c2d3e4-0002-4f5a-8b6c-7d8e9f0a1b22",
+      "name": "Respond to the bot",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ]
     }
   ],
   "connections": {
@@ -59,6 +87,28 @@
         [
           {
             "node": "Message an Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message an Agent": {
+      "main": [
+        [
+          {
+            "node": "Shape the reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape the reply": {
+      "main": [
+        [
+          {
+            "node": "Respond to the bot",
             "type": "main",
             "index": 0
           }

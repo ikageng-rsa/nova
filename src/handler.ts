@@ -24,6 +24,7 @@ export interface N8nPayload {
   meeting: string;
   speaker: string;
   request: string;
+  said: string;
   heard: string;
   ts: string;
   context: string[];
@@ -32,16 +33,23 @@ export interface N8nPayload {
 
 export function buildAgentMessage(p: Omit<N8nPayload, 'message'>): string {
   return [
-    `${p.speaker} has just asked you out loud in a Microsoft Teams meeting: "${p.request}"`,
+    `Your name was just heard in a Microsoft Teams meeting. ${p.speaker} said: "${p.said}"`,
+    'This may or may not be addressed to you: people also mention you in passing ("Nova will send the notes", "as Nova said"). Decide from what was said and the recent transcript whether they want something from you right now.',
+    'If they only said your name (for example "Nova?"), they are most likely waiting for an answer to something they asked you just before, which the captions may have misheard (for example as "Noah"): answer that.',
     '',
     'Recent meeting transcript from live captions (oldest first). Expect recognition errors and read past them.',
     'Lines marked "(you, earlier chat reply)" are your own previous answers in this meeting.',
     p.context.length ? p.context.join('\n') : '(nothing said yet)',
     '',
-    'Your answer is typed into the meeting chat exactly as you write it, so use plain text with no Markdown symbols (no **, __, #, backticks or tables): at most three short sentences, or a short list with each line starting "- ".',
-    'Answer questions about the meeting only from the transcript; if it does not contain the answer, say so briefly.',
-    'Answer directly like a colleague in the chat: no greeting and do not start with or add the asker\'s name.',
-    'Use people\'s names only to say who said what, and never refer to anyone with gendered pronouns.',
+    'Reply with only this JSON object and nothing else:',
+    '{"reply": true, "message": "<your answer for the meeting chat>"} if they want something from you, or',
+    '{"reply": false, "message": ""} if it was not meant for you or needs no answer. If you are unsure, reply false.',
+    '',
+    'Rules for the message:',
+    '- It is typed into the meeting chat exactly as you write it, so use plain text with no Markdown symbols (no **, __, #, backticks or tables): at most three short sentences, or a short list with each line starting "- ".',
+    '- Answer questions about the meeting only from the transcript; if it does not contain the answer, say so briefly.',
+    "- Answer directly like a colleague in the chat: no greeting, and do not start with or add the asker's name.",
+    "- Use people's names only to say who said what, and never refer to anyone with gendered pronouns.",
   ].join('\n');
 }
 
@@ -54,6 +62,7 @@ export class N8nHandler implements RequestHandler {
       meeting: this.opts.meeting,
       speaker: req.speaker,
       request: req.request,
+      said: req.utterance || req.request,
       heard: req.matched,
       ts: req.ts,
       context: req.context.map((l) =>
@@ -73,8 +82,9 @@ export class N8nHandler implements RequestHandler {
       });
       const body = await res.text();
       if (!res.ok) throw new Error(`HTTP ${res.status}: ${body.slice(0, 200)}`);
-      const reply = toPlainChat(parseReply(body));
-      return reply || null;
+      const { reply, message } = parseAgentReply(body);
+      const text = reply ? toPlainChat(message) : '';
+      return text || null;
     } catch (e) {
       const err = e as Error;
       const why = err.name === 'TimeoutError' ? `no answer within ${this.opts.timeoutMs / 1000}s` : err.message;
@@ -98,6 +108,32 @@ export function toPlainChat(text: string): string {
     )
     .join('\n')
     .trim();
+}
+
+export function parseAgentReply(body: string): { reply: boolean; message: string } {
+  const decision = (v: unknown): { reply: boolean; message: string } | null => {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+    const o = v as Record<string, unknown>;
+    if (typeof o.reply !== 'boolean') return null;
+    const message = typeof o.message === 'string' ? o.message.trim() : '';
+    return { reply: o.reply && !!message, message };
+  };
+  const fromText = (text: string): { reply: boolean; message: string } => {
+    const unfenced = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+    try {
+      const d = decision(JSON.parse(unfenced));
+      if (d) return d;
+    } catch {
+    }
+    return { reply: !!unfenced, message: unfenced };
+  };
+  try {
+    const json = JSON.parse(body.trim()) as unknown;
+    const d = decision(Array.isArray(json) ? json[0] : json);
+    if (d) return d;
+  } catch {
+  }
+  return fromText(parseReply(body));
 }
 
 export function parseReply(body: string): string {

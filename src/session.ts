@@ -223,7 +223,10 @@ export class MeetingSession {
             void handler
               .handle(req)
               .then((reply) => {
-                if (!reply) return;
+                if (!reply) {
+                  log.info(`[${this.id}] Nova chose not to reply (not addressed to it, or nothing needed)`);
+                  return;
+                }
                 if (cfg.chatReplies) chat.post(reply);
                 else log.info(`[${this.id}] reply (chat disabled): ${reply}`);
               })

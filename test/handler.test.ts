@@ -17,6 +17,7 @@ test('parseReply accepts the shapes n8n can return', () => {
 const req: WakeRequest = {
   speaker: 'Sam Naidoo',
   request: "what's on the agenda?",
+  utterance: "Agent tell, what's on the agenda?",
   matched: 'agent tell',
   ts: '2026-11-23T20:54:08.821Z',
   context: [
@@ -51,15 +52,19 @@ test('N8nHandler posts the payload and returns the reply', async () => {
     const h = new N8nHandler({ url: s.url, token: 'secret', timeoutMs: 5000, meeting: 'test', botName: 'Nova' });
     assert.equal(await h.handle(req), 'Item 1 is the production fix.');
     const { message, ...rest } = seen as unknown as N8nPayload;
-    assert.match(message, /Sam Naidoo has just asked you out loud .*"what's on the agenda\?"/);
+    assert.match(message, /Sam Naidoo said: "Agent tell, what's on the agenda\?"/);
+    assert.match(message, /may or may not be addressed to you/);
+    assert.match(message, /If they only said your name .*misheard \(for example as "Noah"\)/);
+    assert.match(message, /\{"reply": false, "message": ""\} if it was not meant for you/);
     assert.match(message, /Nova \(you, earlier chat reply\): Kabelo said production needs a fix\./);
     assert.match(message, /never refer to anyone with gendered pronouns/);
-    assert.match(message, /no greeting and do not start with or add the asker's name/);
+    assert.match(message, /no greeting, and do not start with or add the asker's name/);
     assert.doesNotMatch(message, /Address the speaker by first name/);
     assert.deepEqual(rest, {
       meeting: 'test',
       speaker: 'Sam Naidoo',
       request: "what's on the agenda?",
+      said: "Agent tell, what's on the agenda?",
       heard: 'agent tell',
       ts: '2026-11-23T20:54:08.821Z',
       context: [
@@ -68,6 +73,29 @@ test('N8nHandler posts the payload and returns the reply', async () => {
       ],
     });
     assert.equal(token, 'secret');
+  } finally {
+    await s.close();
+  }
+});
+
+test('parseAgentReply: the structured decision, the same JSON inside text or fences, and plain text', async () => {
+  const { parseAgentReply } = await import('../src/handler');
+  assert.deepEqual(parseAgentReply('{"reply":true,"message":"Yes, that covers it."}'), { reply: true, message: 'Yes, that covers it.' });
+  assert.deepEqual(parseAgentReply('{"reply":false,"message":""}'), { reply: false, message: '' });
+  assert.deepEqual(parseAgentReply('[{"reply":false,"message":""}]'), { reply: false, message: '' });
+  assert.deepEqual(parseAgentReply('{"reply":true,"message":"  "}'), { reply: false, message: '' });
+  assert.deepEqual(parseAgentReply('{"output":"```json\\n{\\"reply\\": false, \\"message\\": \\"\\"}\\n```"}'), { reply: false, message: '' });
+  assert.deepEqual(parseAgentReply('{"output":"{\\"reply\\": true, \\"message\\": \\"Done.\\"}"}'), { reply: true, message: 'Done.' });
+  assert.deepEqual(parseAgentReply('{"reply":"Item 1 is the fix."}'), { reply: true, message: 'Item 1 is the fix.' });
+  assert.deepEqual(parseAgentReply('plain answer'), { reply: true, message: 'plain answer' });
+  assert.deepEqual(parseAgentReply(''), { reply: false, message: '' });
+});
+
+test('N8nHandler posts nothing when Nova decides the mention was not for it', async () => {
+  const s = await withServer(() => [200, '{"reply":false,"message":""}']);
+  try {
+    const h = new N8nHandler({ url: s.url, token: '', timeoutMs: 5000, meeting: 'test', botName: 'Nova' });
+    assert.equal(await h.handle({ ...req, request: 'will send the notes', utterance: 'So Nova will send the notes' }), null);
   } finally {
     await s.close();
   }

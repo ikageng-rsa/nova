@@ -114,6 +114,7 @@ export function detectWake(text: string, cfg: WakeConfig): WakeHit | null {
 export interface WakeRequest {
   speaker: string;
   request: string;
+  utterance: string;
   matched: string;
   ts: string;
   context: CommittedLine[];
@@ -134,6 +135,7 @@ interface Pending {
   matched: string;
   ts: string;
   parts: string[];
+  said: string[];
   lastAt: number;
   context: CommittedLine[];
 }
@@ -150,6 +152,7 @@ export class WakeListener {
     if (p) {
       if (line.speaker === p.speaker && now - p.lastAt <= (p.parts.length ? this.opts.followMs : this.opts.emptyWaitMs)) {
         p.parts.push(line.text);
+        p.said.push(line.text);
         p.lastAt = now;
         this.remember(line);
         return;
@@ -170,6 +173,7 @@ export class WakeListener {
           matched: hit.matched,
           ts: line.ts,
           parts: hit.rest ? [hit.rest] : [],
+          said: [line.text],
           lastAt: now,
           context: this.history.slice(-this.opts.contextLines),
         };
@@ -198,11 +202,9 @@ export class WakeListener {
     this.pending = null;
     if (!p) return;
     const request = p.parts.join(' ').replace(/\s+/g, ' ').trim();
-    if (!request) {
-      this.debug(`wake from ${p.speaker} had no request; dropped`);
-      return;
-    }
-    this.opts.onRequest({ speaker: p.speaker, request, matched: p.matched, ts: p.ts, context: p.context });
+    const utterance = p.said.join(' ').replace(/\s+/g, ' ').trim();
+    if (!request) this.debug(`wake from ${p.speaker} with no request; sending the bare call`);
+    this.opts.onRequest({ speaker: p.speaker, request, utterance, matched: p.matched, ts: p.ts, context: p.context });
   }
 
   private allowed(speaker: string): boolean {

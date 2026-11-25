@@ -9,7 +9,7 @@ const handler: RequestHandler =
     : new AckHandler();
 const t = Date.now();
 try {
-  const reply = await handler.handle({ speaker, request, matched: 'agentel', ts: new Date().toISOString(), context: [] });
+  const reply = await handler.handle({ speaker, request, utterance: request, matched: 'agentel', ts: new Date().toISOString(), context: [] });
   console.log(`[${handler.name}] ${((Date.now() - t) / 1000).toFixed(1)}s -> ${JSON.stringify(reply)}`);
 } catch (e) {
   const err = e as Error & { userNote?: string };

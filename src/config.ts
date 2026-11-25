@@ -183,7 +183,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): Config {
       words: list('WAKE_WORDS', ['nova']),
       variants: list('WAKE_VARIANTS', []),
       maxDistance: num('WAKE_MAX_DISTANCE', 1),
-      requireStart: bool('WAKE_REQUIRE_START', true),
+      requireStart: bool('WAKE_REQUIRE_START', false),
       fillers: list('WAKE_FILLERS', ['hey', 'hi', 'ok', 'okay', 'so', 'um', 'uh']),
       maxLeadWords: num('WAKE_MAX_LEAD_WORDS', 1),
       followMs: num('WAKE_FOLLOW_MS', 4000),

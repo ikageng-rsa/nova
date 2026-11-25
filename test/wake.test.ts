@@ -149,11 +149,27 @@ test('wake word alone waits for the next line', () => {
   assert.equal(out[0].request, 'What did Kabelo say about production?');
 });
 
-test('wake word alone with nothing after is dropped', () => {
+test('wake word alone with nothing after is still sent: "Nova?" after a misheard question', () => {
   const { l, out } = listener();
-  l.onLine(line('A', 'Agentel.'), 0);
-  l.tick(9000);
-  assert.equal(out.length, 0);
+  l.onLine(line('A', 'Noah, can you summarise what I just said?'), 0);
+  l.onLine(line('A', 'Agentel?'), 20_000);
+  l.tick(29_000);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].request, '');
+  assert.equal(out[0].utterance, 'Agentel?');
+  assert.deepEqual(out[0].context.map((c) => c.text), ['Noah, can you summarise what I just said?']);
+});
+
+test('the whole utterance is sent, wherever the name is', () => {
+  const loose = listener({ requireStart: false });
+  loose.l.onLine(line('A', 'Does that answer your question, Agentel?'), 0);
+  loose.l.onLine(line('B', 'I think so'), 500);
+  assert.equal(loose.out.length, 1);
+  assert.equal(loose.out[0].utterance, 'Does that answer your question, Agentel?');
+  loose.l.onLine(line('C', 'So Agentel will send the notes after'), 10_000);
+  loose.l.onLine(line('C', 'and then we meet Friday.'), 12_000);
+  loose.l.flush();
+  assert.equal(loose.out[1].utterance, 'So Agentel will send the notes after and then we meet Friday.');
 });
 
 test('context holds the lines before the wake word', () => {
