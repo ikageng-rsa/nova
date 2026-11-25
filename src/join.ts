@@ -134,6 +134,9 @@ export async function launch(cfg: Config): Promise<Session> {
       '--use-fake-device-for-media-stream',
       '--mute-audio',
       ...(cfg.disableHttp2 ? ['--disable-http2', '--disable-quic'] : []),
+      ...(cfg.browserMode === 'hidden'
+        ? ['--window-position=-32000,-32000', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling']
+        : []),
     ],
   });
   const context = await browser.newContext({
@@ -156,7 +159,7 @@ export async function launch(cfg: Config): Promise<Session> {
   page.on('framenavigated', (f) => {
     if (f === page.mainFrame()) log.debug(`navigated: ${f.url()}`);
   });
-  log.info(`browser: Chromium ${browser.version()} ${cfg.headless ? 'HEADLESS' : 'HEADED'}`);
+  log.info(`browser: Chromium ${browser.version()} ${cfg.browserMode.toUpperCase()}`);
   log.info(`user agent: ${cfg.userAgent}`);
   if (cfg.disableHttp2) log.info('HTTP/2 and QUIC disabled (DISABLE_HTTP2=true; works around CDN stalls seen on this network)');
   return { browser, context, page };

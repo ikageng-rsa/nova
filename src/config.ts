@@ -12,6 +12,7 @@ export interface Config {
   service: { host: string; port: number; token: string; maxSessions: number };
   sessionEnded: { url: string; token: string; timeoutMs: number; attempts: number; retryDelayMs: number };
   userAgent: string;
+  browserMode: BrowserMode;
   headless: boolean;
   debug: boolean;
   snapshotOnly: boolean;
@@ -105,6 +106,9 @@ function deriveSlug(url: string): string {
   return 'meeting-' + createHash('sha1').update(url).digest('hex').slice(0, 8);
 }
 
+export type BrowserMode = 'headless' | 'hidden' | 'visible';
+const BROWSER_MODES: BrowserMode[] = ['headless', 'hidden', 'visible'];
+
 export function loadConfig(argv: string[] = process.argv.slice(2)): Config {
   const flags = new Set(argv);
   const known = ['--headless', '--debug', '--snapshot-only', '--chat-discover', '--serve', '--help'];
@@ -134,6 +138,9 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): Config {
     throw new Error(`HEALTH_ACTION must be warn|reenable|restart, got "${healthAction}"`);
   }
 
+  const browserMode = (flags.has('--headless') ? 'headless' : (process.env.BROWSER_MODE ?? '').trim().toLowerCase() || 'headless') as BrowserMode;
+  if (!BROWSER_MODES.includes(browserMode)) throw new Error(`BROWSER_MODE must be ${BROWSER_MODES.join('|')}, got "${browserMode}"`);
+
   const name = (process.env.MEETING_NAME ?? '').trim();
   const botNameRequested = (process.env.BOT_NAME ?? '').trim() || 'Nova';
   const botName = sanitizeDisplayName(botNameRequested);
@@ -158,7 +165,8 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): Config {
       retryDelayMs: num('N8N_SESSION_ENDED_RETRY_S', 10) * 1000,
     },
     userAgent: (process.env.USER_AGENT ?? '').trim() || DEFAULT_USER_AGENT,
-    headless: flags.has('--headless'),
+    browserMode,
+    headless: browserMode === 'headless',
     debug: flags.has('--debug'),
     snapshotOnly: flags.has('--snapshot-only'),
     chatDiscover: flags.has('--chat-discover'),
