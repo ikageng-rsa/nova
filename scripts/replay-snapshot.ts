@@ -1,3 +1,5 @@
+// Offline check of the in-page observer + tracker against a saved Teams snapshot.
+// usage: tsx scripts/replay-snapshot.ts <snapshot.html>
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { CaptionCapture, type CommittedLine } from '../src/captions';
@@ -17,11 +19,13 @@ const cap = new CaptionCapture(page, cfg, { onLine: (l) => { lines.push(l); cons
 await cap.start();
 await page.waitForTimeout(400);
 
+// Rewrite the last caption in place
 await page.evaluate(() => {
   const t = Array.from(document.querySelectorAll('[data-tid="closed-caption-text"]')).pop()!;
   t.textContent = (t.textContent ?? '') + ' and it works';
 });
 await page.waitForTimeout(300);
+// A different speaker starts a new block
 await page.evaluate(() => {
   const t = Array.from(document.querySelectorAll('[data-tid="closed-caption-text"]')).pop()!;
   let block: HTMLElement = t as HTMLElement;

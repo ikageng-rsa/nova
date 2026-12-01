@@ -5,7 +5,10 @@ import type { Config } from './config';
 import { log } from './log';
 import { selectors } from './selectors';
 
+// Commit logic
+
 export interface CaptionItem {
+  /** Stable per caption DOM node (assigned in the page). */
   id: string;
   speaker: string;
   text: string;
@@ -14,9 +17,11 @@ export interface CaptionItem {
 export interface CommittedLine {
   speaker: string;
   text: string;
+  /** ISO time the utterance was first seen. */
   ts: string;
 }
 
+/** Lowercase, strip punctuation/symbols, collapse whitespace. Used for dedupe only. */
 export function normalize(s: string): string {
   return s
     .toLowerCase()
@@ -27,6 +32,7 @@ export function normalize(s: string): string {
 
 const words = (n: string) => (n ? n.split(' ') : []);
 
+/** True if `a`'s words are a prefix of `b`'s words. */
 function isWordPrefix(a: string, b: string): boolean {
   const wa = words(a);
   const wb = words(b);
@@ -40,16 +46,23 @@ interface Utterance {
   text: string;
   firstSeen: number;
   lastChange: number;
+  /** When a committed node is extended later, only words after this many are emitted. */
   skipWords: number;
 }
 
 export interface TrackerOptions {
   idleMs: number;
   onCommit: (line: CommittedLine) => void;
+  /** How many recent commits to keep for dedupe. */
   dedupeWindow?: number;
   onDebug?: (msg: string) => void;
 }
 
+/**
+ * Turns caption-list snapshots into committed lines: one per caption node, committed after
+ * `idleMs` without change or when another block starts. Later extensions emit only the new
+ * words, and repeats of a recent line by the same speaker are skipped.
+ */
 export class UtteranceTracker {
   private open = new Map<string, Utterance>();
   private committedById = new Map<string, string>();
@@ -90,14 +103,14 @@ export class UtteranceTracker {
 
       const prev = this.committedById.get(raw.id);
       if (prev !== undefined) {
-        if (n === prev) continue;
+        if (n === prev) continue; // unchanged (or punctuation-only change) after commit
         this.lastActivity = now;
         if (isWordPrefix(prev, n)) {
           this.debug(`node ${raw.id} extended after commit: +"${words(n).slice(words(prev).length).join(' ')}"`);
           this.startNew(raw.id, speaker, text, now, words(prev).length, false);
           continue;
         }
-        if (isWordPrefix(n, prev)) continue;
+        if (isWordPrefix(n, prev)) continue; // shrank/rewrote to something already covered
         if (!this.looksRecycled(prev, n)) {
           this.startNew(raw.id, speaker, text, now, 0, false);
           continue;
@@ -109,6 +122,7 @@ export class UtteranceTracker {
     }
   }
 
+  /** Commit utterances that have been stable for idleMs. */
   tick(now: number): void {
     const due = [...this.open.values()]
       .filter((u) => now - u.lastChange >= this.opts.idleMs)
@@ -116,6 +130,7 @@ export class UtteranceTracker {
     for (const u of due) this.commit(u);
   }
 
+  /** Commit everything still open (shutdown). */
   flush(): void {
     const all = [...this.open.values()].sort((a, b) => a.firstSeen - b.firstSeen);
     for (const u of all) this.commit(u);
@@ -131,6 +146,7 @@ export class UtteranceTracker {
     this.open.set(id, { id, speaker, text, firstSeen: now, lastChange: now, skipWords });
   }
 
+  /** Unrelated text in the same node: first two normalized words differ entirely. */
   private looksRecycled(oldN: string, newN: string): boolean {
     const a = words(oldN);
     const b = words(newN);
@@ -170,6 +186,8 @@ export class UtteranceTracker {
   }
 }
 
+// Output
+
 export class JsonlWriter {
   readonly path: string;
   constructor(dir: string, slug: string) {
@@ -178,13 +196,17 @@ export class JsonlWriter {
     const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     this.path = pathJoin(dir, `${date}-${slug}.jsonl`);
   }
+  /** `source: "chat"` marks the bot's own chat replies; caption lines have no source. */
   write(line: CommittedLine & { source?: 'chat' }): void {
     appendFileSync(this.path, JSON.stringify(line) + '\n');
   }
 }
 
+// In-page observer
+
 const BINDING = '__captionBatch';
 
+/** Runs in the page (a string so no helpers get injected): one throttled snapshot per mutation burst. */
 const PAGE_SCRIPT = String.raw`(opts) => {
   const g = window;
   if (g.__capState) { g.__capState.uninstall(); }
@@ -234,6 +256,7 @@ interface Batch {
 
 export interface CaptureOptions {
   onLine: (line: CommittedLine) => void;
+  /** Called by the health check when HEALTH_ACTION=reenable. */
   reenableCaptions: () => Promise<boolean>;
 }
 
@@ -277,6 +300,7 @@ export class CaptionCapture {
     await this.page.evaluate(`(${PAGE_SCRIPT})(${JSON.stringify(opts)})`);
   }
 
+  /** Re-install the observer (HEALTH_ACTION=restart). */
   async restart(): Promise<void> {
     log.warn('restarting caption observer');
     await this.install();
@@ -312,6 +336,7 @@ export class CaptionCapture {
           ` [batches so far: ${this.batches}, action: ${this.cfg.healthAction}]`,
       );
       try {
+        // No container means captions are off, so turn them on whatever the health action
         if (this.cfg.healthAction === 'reenable' || this.containerMissing) {
           const ok = await this.opts.reenableCaptions();
           log.info(`health: re-enable captions -> ${ok ? 'ok' : 'failed'}`);

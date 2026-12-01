@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseParticipantCount } from '../src/join';
 
-test('participant badge parses plain numbers (observed values "2" and "3")', () => {
+test('participant badge parses plain numbers', () => {
   assert.equal(parseParticipantCount('1'), 1);
   assert.equal(parseParticipantCount('3'), 3);
   assert.equal(parseParticipantCount(' 12 '), 12);

@@ -1,9 +1,13 @@
+// Plays a scripted meeting through the wake listener and handler; every wake is a real agent call.
+// usage: tsx scripts/simulate-meeting.ts [--dry] [script.json]
+//   --dry  show where Nova would be called without calling it
 import { readFileSync } from 'node:fs';
 import { loadConfig } from '../src/config';
 import { N8nHandler } from '../src/handler';
 import { WakeListener, type WakeRequest } from '../src/wake';
 import type { CommittedLine } from '../src/captions';
 
+/** [speaker, words, seconds since the previous line]; "Nova" lines are earlier chat replies. */
 type Line = [string, string, number?];
 
 const DEFAULT: Line[] = [
@@ -24,7 +28,7 @@ const file = process.argv.slice(2).find((a) => !a.startsWith('--'));
 const script: Line[] = file ? JSON.parse(readFileSync(file, 'utf8')) : DEFAULT;
 const cfg = loadConfig([]);
 if (!dry && cfg.handler !== 'n8n') throw new Error('set N8N_WEBHOOK_URL: this script talks to the real agent');
-const meeting = `sim-${Date.now().toString(36)}`;
+const meeting = `sim-${Date.now().toString(36)}`; // a fresh agent memory per run
 const handler = new N8nHandler({ url: cfg.n8n.url, token: cfg.n8n.token, timeoutMs: cfg.n8n.timeoutMs, meeting, botName: cfg.botName });
 
 const queue: WakeRequest[] = [];

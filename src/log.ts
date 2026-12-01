@@ -1,3 +1,4 @@
+// Logs go to stderr so stdout carries only committed caption JSON lines.
 let debugEnabled = false;
 
 export function setDebug(on: boolean): void {

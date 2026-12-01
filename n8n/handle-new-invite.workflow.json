@@ -12,7 +12,8 @@
       "position": [
         0,
         0
-      ]
+      ],
+      "notes": "One invite: { event, eventId, subject, start, action: accept | ask | reaccept, client… }"
     },
     {
       "parameters": {
@@ -244,7 +245,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const inv = $('From Check new invites').first().json;\nconst r = $('Ask the organizer').first().json;\nconst d = r.data || r;\nlet choice = String(d.Client ?? '').trim();\nconst newName = String(d['New client name'] ?? '').trim();\nconst clients = $input.all().map((i) => i.json).filter((c) => c && c.id != null && c.name);\nconst keysOf = (client) => String(client.domain || '').toLowerCase().split(/[\\s,;]+/).filter(Boolean);\n\nif (choice.startsWith('Internal')) return [{ json: { action: 'internal', clientId: '', clientName: '' } }];\nif (choice === 'New client') {\n  const name = newName || inv.subject;\n  const same = clients.find((c) => c.name.trim().toLowerCase() === name.toLowerCase());\n  if (!same) return [{ json: { action: 'new', name, domain: inv.identities.join(', ') } }];\n  choice = same.name;\n}\nconst c = clients.find((x) => x.name === choice);\nif (!c) throw new Error(`\"${choice}\" is not in the Clients table`);\nconst have = keysOf(c);\nconst add = inv.identities.filter((k) => !have.includes(k));\nreturn [{ json: { action: add.length ? 'update' : 'existing', clientId: String(c.id), clientName: c.name, domain: [...have, ...add].join(', ') } }];"
+        "jsCode": "// The organizer's answer: an existing client, a new client, or internal\nconst inv = $('From Check new invites').first().json;\nconst r = $('Ask the organizer').first().json;\nconst d = r.data || r;\nlet choice = String(d.Client ?? '').trim();\nconst newName = String(d['New client name'] ?? '').trim();\nconst clients = $input.all().map((i) => i.json).filter((c) => c && c.id != null && c.name);\nconst keysOf = (client) => String(client.domain || '').toLowerCase().split(/[\\s,;]+/).filter(Boolean);\n\nif (choice.startsWith('Internal')) return [{ json: { action: 'internal', clientId: '', clientName: '' } }];\nif (choice === 'New client') {\n  const name = newName || inv.subject;\n  const same = clients.find((c) => c.name.trim().toLowerCase() === name.toLowerCase());\n  if (!same) return [{ json: { action: 'new', name, domain: inv.identities.join(', ') } }];\n  choice = same.name;\n}\nconst c = clients.find((x) => x.name === choice);\nif (!c) throw new Error(`\"${choice}\" is not in the Clients table`);\nconst have = keysOf(c);\nconst add = inv.identities.filter((k) => !have.includes(k));\nreturn [{ json: { action: add.length ? 'update' : 'existing', clientId: String(c.id), clientName: c.name, domain: [...have, ...add].join(', ') } }];"
       },
       "id": "c1e2a3b4-0007-4c5d-8e6f-70819203a4b5",
       "name": "Save the answer",
@@ -620,7 +621,8 @@
           "id": "TtZd2pzfJbXGtxc6",
           "name": "Google Calendar account"
         }
-      }
+      },
+      "notes": "Accepts as Nova; Google emails the organizer the reply."
     },
     {
       "parameters": {
@@ -655,11 +657,12 @@
       "position": [
         220,
         0
-      ]
+      ],
+      "notes": "An edited meeting resets Nova's answer: accept it again."
     },
     {
       "parameters": {
-        "jsCode": "const ZONE = 'Africa/Johannesburg';\nconst HOURLY_GRACE_MS = 60e3;\nconst JOIN_EARLY_MS = 2 * 60e3;\nconst hourlyRunsAt = (t) => t.weekday <= 5 && t.hour >= 7 && t.hour <= 17;\n\nconst teamsLink = (ev) => {\n  const text = [ev.location, ev.description, JSON.stringify(ev.conferenceData || {})].join('\\n').replace(/&amp;/g, '&');\n  const m = text.match(/https:\\/\\/teams\\.(?:microsoft\\.com|live\\.com|cloud\\.microsoft)\\/(?:meet\\/\\d+(?:\\?p=[\\w-]+)?|l\\/meetup-join\\/[^\\s\"<>]+)/i);\n  return m ? m[0] : null;\n};\n\nconst invite = $('From Check new invites').first().json;\nif (invite.action === 'reaccept') return [];\nconst ev = $('Fetch the invite').first().json;\nconst meetingUrl = teamsLink(ev);\nconst now = DateTime.fromMillis(Date.now()).setZone(ZONE);\nconst start = DateTime.fromISO(invite.start).setZone(ZONE);\nconst created = Date.parse(ev.created || '') || Date.now();\nconst end = Date.parse(ev.end?.dateTime || '') || start.toMillis() + 3600e3;\nif (!meetingUrl || !start.isValid || end <= now.toMillis()) return [];\n\nlet nextCheck = now.startOf('hour').plus({ hours: 1 });\nfor (let i = 0; i < 24 * 8 && !hourlyRunsAt(nextCheck); i++) nextCheck = nextCheck.plus({ hours: 1 });\nif (start >= nextCheck) return [];\n\nconst hour = start.startOf('hour');\nif (hourlyRunsAt(hour) && created < hour.toMillis() + HOURLY_GRACE_MS) return [];\n\nreturn [{ json: {\n  eventId: invite.eventId,\n  summary: invite.subject,\n  start: start.toUTC().toISO(),\n  meetingUrl,\n  joinAt: new Date(Math.max(now.toMillis(), start.toMillis() - JOIN_EARLY_MS)).toISOString(),\n  reason: 'starts before the next hourly check, which runs ' + nextCheck.toFormat('ccc HH:mm'),\n} }];"
+        "jsCode": "// Starts the join run for a meeting before the next hourly check that its own hour's check missed\nconst ZONE = 'Africa/Johannesburg';\nconst HOURLY_GRACE_MS = 60e3;\nconst JOIN_EARLY_MS = 2 * 60e3;\nconst hourlyRunsAt = (t) => t.weekday <= 5 && t.hour >= 7 && t.hour <= 17;\n\nconst teamsLink = (ev) => {\n  const text = [ev.location, ev.description, JSON.stringify(ev.conferenceData || {})].join('\\n').replace(/&amp;/g, '&');\n  const m = text.match(/https:\\/\\/teams\\.(?:microsoft\\.com|live\\.com|cloud\\.microsoft)\\/(?:meet\\/\\d+(?:\\?p=[\\w-]+)?|l\\/meetup-join\\/[^\\s\"<>]+)/i);\n  return m ? m[0] : null;\n};\n\nconst invite = $('From Check new invites').first().json;\nif (invite.action === 'reaccept') return [];\nconst ev = $('Fetch the invite').first().json;\nconst meetingUrl = teamsLink(ev);\nconst now = DateTime.fromMillis(Date.now()).setZone(ZONE);\nconst start = DateTime.fromISO(invite.start).setZone(ZONE);\nconst created = Date.parse(ev.created || '') || Date.now();\nconst end = Date.parse(ev.end?.dateTime || '') || start.toMillis() + 3600e3;\nif (!meetingUrl || !start.isValid || end <= now.toMillis()) return [];\n\n// Meetings from the next hourly check on are left to it\nlet nextCheck = now.startOf('hour').plus({ hours: 1 });\nfor (let i = 0; i < 24 * 8 && !hourlyRunsAt(nextCheck); i++) nextCheck = nextCheck.plus({ hours: 1 });\nif (start >= nextCheck) return [];\n\n// Its own hour's check saw it if the invite existed by then\nconst hour = start.startOf('hour');\nif (hourlyRunsAt(hour) && created < hour.toMillis() + HOURLY_GRACE_MS) return [];\n\nreturn [{ json: {\n  eventId: invite.eventId,\n  summary: invite.subject,\n  start: start.toUTC().toISO(),\n  meetingUrl,\n  joinAt: new Date(Math.max(now.toMillis(), start.toMillis() - JOIN_EARLY_MS)).toISOString(),\n  reason: 'starts before the next hourly check, which runs ' + nextCheck.toFormat('ccc HH:mm'),\n} }];"
       },
       "id": "c1e2a3b4-0050-4c5d-8e6f-70819203a4b5",
       "name": "Short notice?",
@@ -668,7 +671,8 @@
       "position": [
         2860,
         0
-      ]
+      ],
+      "notes": "Starts the join run for a meeting the hourly check won't see in time."
     },
     {
       "parameters": {
@@ -690,7 +694,8 @@
       "position": [
         3080,
         0
-      ]
+      ],
+      "notes": "The same join run the hourly check starts."
     }
   ],
   "connections": {

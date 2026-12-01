@@ -8,6 +8,7 @@ import { reportSessionEnded, type MeetingMeta, type SessionInfo, type SessionRes
 const quiet = { info() {}, warn() {} };
 const LINK = 'https://teams.microsoft.com/meet/123?p=abc';
 
+/** A fake session that "runs" until stop() is called. */
 class FakeSession implements SessionLike {
   static n = 0;
   readonly id = `s${++FakeSession.n}`;

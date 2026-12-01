@@ -1,3 +1,5 @@
+// Offline check: run the wake detector over a captured transcript (.jsonl) and list triggers.
+// usage: tsx scripts/check-wake.ts <transcript.jsonl> [--loose]
 import { readFileSync } from 'node:fs';
 import { loadConfig } from '../src/config';
 import { detectWake } from '../src/wake';

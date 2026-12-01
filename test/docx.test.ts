@@ -28,7 +28,7 @@ async function documentXml(buf: Buffer): Promise<string> {
 
 test('renders a valid .docx with the title block and body content', async () => {
   const buf = await markdownToDocx(MD, { title: 'Proposal: Acme portal', subtitle: 'Draft for review', date: '2026-11-24' });
-  assert.equal(buf.subarray(0, 2).toString(), 'PK');
+  assert.equal(buf.subarray(0, 2).toString(), 'PK'); // a zip container
   const xml = await documentXml(buf);
   for (const text of ['Proposal: Acme portal', 'Draft for review', '2026-11-24', 'Background', 'faster onboarding', 'Customer portal', 'Reject flow fix', 'Portal', '6 weeks', 'the brief']) {
     assert.ok(xml.includes(text), `missing "${text}"`);

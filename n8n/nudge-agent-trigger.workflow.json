@@ -54,7 +54,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const out = $input.first().json;\nconst text = String(out.output ?? out.text ?? out.response ?? '').trim()\n  .replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/, '').trim();\ntry {\n  const j = JSON.parse(text);\n  if (j && typeof j === 'object' && typeof j.reply === 'boolean') {\n    const message = String(j.message ?? '').trim();\n    return [{ json: { reply: j.reply && !!message, message } }];\n  }\n} catch (e) {\n}\nreturn [{ json: { reply: !!text, message: text } }];"
+        "jsCode": "// Nova's {\"reply\", \"message\"} as clean JSON; other text counts as a reply\nconst out = $input.first().json;\nconst text = String(out.output ?? out.text ?? out.response ?? '').trim()\n  .replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/, '').trim();\ntry {\n  const j = JSON.parse(text);\n  if (j && typeof j === 'object' && typeof j.reply === 'boolean') {\n    const message = String(j.message ?? '').trim();\n    return [{ json: { reply: j.reply && !!message, message } }];\n  }\n} catch (e) {\n \n}\nreturn [{ json: { reply: !!text, message: text } }];"
       },
       "id": "b1c2d3e4-0001-4f5a-8b6c-7d8e9f0a1b21",
       "name": "Shape the reply",
@@ -78,7 +78,8 @@
       "position": [
         672,
         0
-      ]
+      ],
+      "notes": "The bot posts the message only when reply is true."
     }
   ],
   "connections": {

@@ -6,30 +6,41 @@ export type HealthAction = 'warn' | 'reenable' | 'restart';
 export interface Config {
   meetingUrl: string;
   botName: string;
+  /** The name as configured, before sanitising for Teams. */
   botNameRequested: string;
   meetingSlug: string;
+  /** Run as the HTTP join service instead of joining MEETING_URL once. */
   serve: boolean;
   service: { host: string; port: number; token: string; maxSessions: number };
+  /** Where each session's result is POSTed when it ends. */
   sessionEnded: { url: string; token: string; timeoutMs: number; attempts: number; retryDelayMs: number };
   userAgent: string;
+  /** headless (no window) | hidden (off-screen window) | visible. */
   browserMode: BrowserMode;
   headless: boolean;
   debug: boolean;
   snapshotOnly: boolean;
+  /** Join, dump the chat DOM and send one test message. */
   chatDiscover: boolean;
   snapshotSeconds: number;
+  /** Seconds in the meeting before leaving (0 = until it ends). */
   runSeconds: number;
+  /** Leave after being alone this long (0 = never). */
   aloneTimeoutMs: number;
   lobbyTimeoutMs: number;
   joinTimeoutMs: number;
+  /** How long the splash screen may load before one reload. */
   loadPatienceMs: number;
+  /** How long after clicking Join before a second click. */
   connectPatienceMs: number;
   commitIdleMs: number;
   healthIdleMs: number;
   healthAction: HealthAction;
   spokenLanguage: string;
+  /** Teams language code, e.g. en-gb. */
   spokenLanguageCode: string;
   joinExperience: 'web' | 'light';
+  /** Turn off HTTP/2 and QUIC in Chromium. */
   disableHttp2: boolean;
   debugDir: string;
   outputDir: string;
@@ -61,6 +72,7 @@ function list(name: string, def: string[]): string[] {
   return v.split(',').map((s) => s.trim()).filter(Boolean);
 }
 
+/** HANDLER=ack|n8n; default is n8n when N8N_WEBHOOK_URL is set, otherwise ack. */
 function resolveHandler(): 'ack' | 'n8n' {
   const h = (process.env.HANDLER ?? '').trim().toLowerCase();
   const hasUrl = !!(process.env.N8N_WEBHOOK_URL ?? '').trim();
@@ -79,6 +91,7 @@ function bool(name: string, def: boolean): boolean {
   return !/^(0|false|no|off)$/i.test(v);
 }
 
+// Matches the bundled Chromium version, the same in every browser mode.
 export const DEFAULT_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36';
 
@@ -90,6 +103,7 @@ function num(name: string, def: number): number {
   return n;
 }
 
+/** Keeps only what Teams allows in guest names: letters, numbers, spaces and - ' . _ @ */
 export function sanitizeDisplayName(name: string): string {
   return name
     .replace(/\s*\(([^)]*)\)\s*/gu, ' - $1 ')

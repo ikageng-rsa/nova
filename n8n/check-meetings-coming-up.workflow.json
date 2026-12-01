@@ -19,7 +19,8 @@
       "position": [
         0,
         0
-      ]
+      ],
+      "notes": "07:00 to 17:00, Monday to Friday (Africa/Johannesburg)."
     },
     {
       "parameters": {},
@@ -64,7 +65,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const teamsLink = (ev) => {\n  const text = [ev.location, ev.description, JSON.stringify(ev.conferenceData || {})].join('\\n').replace(/&amp;/g, '&');\n  const m = text.match(/https:\\/\\/teams\\.(?:microsoft\\.com|live\\.com|cloud\\.microsoft)\\/(?:meet\\/\\d+(?:\\?p=[\\w-]+)?|l\\/meetup-join\\/[^\\s\"<>]+)/i);\n  return m ? m[0] : null;\n};\n\nconst from = new Date();\nfrom.setMinutes(0, 0, 0);\nconst to = new Date(from.getTime() + 3600e3);\nconst JOIN_EARLY_MS = 2 * 60e3;\n\nconst out = [];\nfor (const ev of $input.all().map((i) => i.json)) {\n  if (!ev || !ev.id || ev.status === 'cancelled' || !ev.start?.dateTime) continue;\n  const start = new Date(ev.start.dateTime);\n  if (start < from || start >= to) continue;\n  if ((ev.attendees || []).some((a) => a.self && a.responseStatus === 'declined')) continue;\n  const meetingUrl = teamsLink(ev);\n  if (!meetingUrl) continue;\n  out.push({ eventId: ev.id, summary: ev.summary || 'Untitled meeting', start: start.toISOString(), meetingUrl, joinAt: new Date(start.getTime() - JOIN_EARLY_MS).toISOString() });\n}\nout.sort((a, b) => a.start.localeCompare(b.start));\nreturn out.map((json) => ({ json }));"
+        "jsCode": "// The Teams join link from the invite\nconst teamsLink = (ev) => {\n  const text = [ev.location, ev.description, JSON.stringify(ev.conferenceData || {})].join('\\n').replace(/&amp;/g, '&');\n  const m = text.match(/https:\\/\\/teams\\.(?:microsoft\\.com|live\\.com|cloud\\.microsoft)\\/(?:meet\\/\\d+(?:\\?p=[\\w-]+)?|l\\/meetup-join\\/[^\\s\"<>]+)/i);\n  return m ? m[0] : null;\n};\n\n// Meetings starting this hour\nconst from = new Date();\nfrom.setMinutes(0, 0, 0);\nconst to = new Date(from.getTime() + 3600e3);\nconst JOIN_EARLY_MS = 2 * 60e3;\n\nconst out = [];\nfor (const ev of $input.all().map((i) => i.json)) {\n  if (!ev || !ev.id || ev.status === 'cancelled' || !ev.start?.dateTime) continue; // all-day events have no time\n  const start = new Date(ev.start.dateTime);\n  if (start < from || start >= to) continue; // Google also returns meetings still running\n  // Acceptance is checked right before joining\n  if ((ev.attendees || []).some((a) => a.self && a.responseStatus === 'declined')) continue;\n  const meetingUrl = teamsLink(ev);\n  if (!meetingUrl) continue;\n  out.push({ eventId: ev.id, summary: ev.summary || 'Untitled meeting', start: start.toISOString(), meetingUrl, joinAt: new Date(start.getTime() - JOIN_EARLY_MS).toISOString() });\n}\nout.sort((a, b) => a.start.localeCompare(b.start));\nreturn out.map((json) => ({ json }));"
       },
       "id": "e1a2b3c4-0004-4d5e-8f60-718293a4b504",
       "name": "Teams meetings to join",
@@ -95,7 +96,8 @@
       "position": [
         720,
         100
-      ]
+      ],
+      "notes": "Each meeting waits and joins in its own execution."
     }
   ],
   "connections": {

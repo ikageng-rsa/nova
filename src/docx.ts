@@ -19,12 +19,17 @@ import {
 import { marked, type Token, type Tokens } from 'marked';
 
 export interface DocxMeta {
+  /** Document title shown at the top (e.g. "Proposal: Acme customer portal"). */
   title: string;
+  /** Optional line under the title (e.g. "Prepared by Nova"). */
   subtitle?: string;
+  /** Date shown under the title; defaults to today. */
   date?: string;
+  /** Semantic document version (e.g. "1.2.0"); shown in the page header. */
   version?: string | number;
 }
 
+/** Page header "<type> • <name> • v<version>", splitting the title at its first colon. */
 export function headerText(meta: Pick<DocxMeta, 'title' | 'version'>): string {
   const parts = meta.title.split(/:(.*)/s).map((p) => (p ?? '').trim()).filter(Boolean);
   const v = String(meta.version ?? '').trim().replace(/^v(ersion)?\s*/i, '');
@@ -42,6 +47,7 @@ interface Style {
   code?: boolean;
 }
 
+/** Inline Markdown tokens -> runs (bold/italic/code/links/line breaks). */
 function inline(tokens: Token[] | undefined, style: Style = {}): ParagraphChild[] {
   const out: ParagraphChild[] = [];
   for (const t of tokens ?? []) {
@@ -101,6 +107,7 @@ function plain(tokens: Token[] | undefined): string {
   return (tokens ?? []).map((t) => ('tokens' in t && t.tokens ? plain(t.tokens as Token[]) : 'text' in t ? String(t.text) : '')).join('');
 }
 
+/** marked keeps HTML entities in raw text (&amp; etc.); Word wants the characters. */
 function unescape(s: string): string {
   return s
     .replace(/&amp;/g, '&')
@@ -110,6 +117,7 @@ function unescape(s: string): string {
     .replace(/&#39;/g, "'");
 }
 
+/** Block Markdown tokens -> paragraphs and tables. */
 function blocks(tokens: Token[], listDepth = 0): Array<Paragraph | Table> {
   const out: Array<Paragraph | Table> = [];
   for (const t of tokens) {
@@ -123,6 +131,7 @@ function blocks(tokens: Token[], listDepth = 0): Array<Paragraph | Table> {
         out.push(new Paragraph({ children: inline((t as Tokens.Paragraph).tokens), spacing: { after: 120 } }));
         break;
       case 'text': {
+        // Tight list items carry 'text' blocks with inline children.
         const tx = t as Tokens.Text;
         out.push(new Paragraph({ children: inline(tx.tokens ?? [{ type: 'text', raw: tx.raw, text: tx.text } as Token]) }));
         break;
@@ -132,6 +141,7 @@ function blocks(tokens: Token[], listDepth = 0): Array<Paragraph | Table> {
         for (const item of l.items) {
           const [first, ...rest] = item.tokens;
           const textRuns = first && (first.type === 'text' || first.type === 'paragraph') ? inline((first as Tokens.Text).tokens ?? [first]) : [];
+          // Task-list items keep their box
           const firstRuns = item.task ? [run(item.checked ? '☑ ' : '☐ ', {}), ...textRuns] : textRuns;
           out.push(
             new Paragraph({
@@ -190,8 +200,10 @@ function table(t: Tokens.Table): Table {
   });
 }
 
+/** Render Markdown as a .docx (title block + body). */
 export async function markdownToDocx(markdown: string, meta: DocxMeta): Promise<Buffer> {
   const tokens = marked.lexer(markdown);
+  // Drop a leading H1 that just repeats the title.
   if (tokens[0]?.type === 'heading' && (tokens[0] as Tokens.Heading).depth === 1 && plain((tokens[0] as Tokens.Heading).tokens).trim() === meta.title.trim()) {
     tokens.shift();
   }
@@ -238,6 +250,7 @@ export async function markdownToDocx(markdown: string, meta: DocxMeta): Promise<
   return Packer.toBuffer(doc);
 }
 
+/** A safe .docx filename from a title. */
 export function docxFilename(title: string): string {
   const base = title.replace(/[^\p{L}\p{N} _.-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'document';
   return `${base}.docx`;

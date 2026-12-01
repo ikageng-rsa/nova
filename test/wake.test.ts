@@ -18,7 +18,7 @@ test('levenshtein basics', () => {
   assert.equal(levenshtein('agent', 'agentel'), 2);
 });
 
-test('triggers on the wake word and its observed mis-hearing', () => {
+test('triggers on the wake word and a known mis-hearing', () => {
   assert.deepEqual(detectWake("Agentel, what's on the agenda?", cfg), { matched: 'Agentel', rest: "what's on the agenda?" });
   assert.deepEqual(detectWake("Agent L what's on the agenda?", cfg), { matched: 'Agent L', rest: "what's on the agenda?" });
   assert.deepEqual(detectWake('Hey Agentel, summarise the call.', cfg), { matched: 'Agentel', rest: 'summarise the call.' });
@@ -26,7 +26,7 @@ test('triggers on the wake word and its observed mis-hearing', () => {
   assert.deepEqual(detectWake('Agentil. Take a note.', cfg), { matched: 'Agentil', rest: 'Take a note.' });
 });
 
-test('real Phase 2 live captions of "Hey Agentel ..."', () => {
+test('captions of "Hey Agentel ..."', () => {
   assert.deepEqual(detectWake('Hey, agent. Tell do you have any other questions before we close off?', cfg), {
     matched: 'agent. Tell',
     rest: 'do you have any other questions before we close off?',
@@ -39,7 +39,7 @@ test('real Phase 2 live captions of "Hey Agentel ..."', () => {
   assert.equal(detectWake('But hey, get rude.', cfg), null);
 });
 
-test('Phase 3 live captions: wake word mid-line, at the end of a question, and "Jentel"', () => {
+test('captions with the wake word mid-line, at the end of a question, and "Jentel"', () => {
   assert.deepEqual(detectWake('If this thing will work. Hey, agent, tell how are you this morning?', cfg), {
     matched: 'agent, tell',
     rest: 'how are you this morning?',
@@ -79,7 +79,7 @@ test('one lead-in word is allowed, two are not', () => {
   assert.equal(detectWake('Right, Agentel', { ...cfg, maxLeadWords: 0 }), null);
 });
 
-test('does not trigger mid-sentence or on near words (real Phase 1 lines)', () => {
+test('does not trigger mid-sentence or on near words ', () => {
   assert.equal(detectWake("I'm testing agent L", cfg), null);
   assert.equal(detectWake("I'm testing agent L.", cfg), null);
   assert.equal(detectWake('just put agents in this thing then GGG is not working', cfg), null);
@@ -97,6 +97,8 @@ test('mid-sentence matching works when requireStart is off', () => {
 test('wake word alone gives an empty request', () => {
   assert.deepEqual(detectWake('Agentel.', cfg), { matched: 'Agentel', rest: '' });
 });
+
+// Listener
 
 function listener(extra: Partial<ConstructorParameters<typeof WakeListener>[0]> = {}) {
   const out: WakeRequest[] = [];
@@ -198,7 +200,7 @@ test("the bot's own replies added with addContext appear in the next request's c
 });
 
 test('each request carries everything since the previous request', () => {
-  const { l, out } = listener();
+  const { l, out } = listener(); // contextLines 3, maxContextLines 10
   for (let i = 1; i <= 5; i++) l.onLine(line('B', `early ${i}`), i);
   l.onLine(line('A', 'Agentel, recap so far'), 100);
   l.flush();
@@ -213,7 +215,7 @@ test('each request carries everything since the previous request', () => {
 });
 
 test('at least contextLines go with every request, even right after the previous one', () => {
-  const { l, out } = listener();
+  const { l, out } = listener(); // contextLines 3
   l.onLine(line('B', 'one'), 0);
   l.onLine(line('B', 'two'), 10);
   l.onLine(line('A', 'Agentel, first'), 20);
@@ -224,7 +226,7 @@ test('at least contextLines go with every request, even right after the previous
 });
 
 test('a long stretch is capped at maxContextLines and says how much was left out', () => {
-  const { l, out } = listener();
+  const { l, out } = listener(); // maxContextLines 10
   for (let i = 1; i <= 25; i++) l.onLine(line('B', `line ${i}`), i);
   l.onLine(line('A', 'Agentel, what did we decide?'), 100);
   l.flush();

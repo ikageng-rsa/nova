@@ -1,3 +1,6 @@
+// Offline check: read the participant count from saved in-meeting snapshots.
+// usage: tsx scripts/check-participants.ts [--hide-badge] <snapshot.html> [...]
+//   --hide-badge  remove the People badge first, as when the bot is alone
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { participantCount } from '../src/join';

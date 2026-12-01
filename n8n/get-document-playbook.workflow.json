@@ -20,7 +20,8 @@
       "position": [
         0,
         0
-      ]
+      ],
+      "notes": "type: \"proposal\" (first meeting with a client) or \"brs\" (follow-up meetings)"
     },
     {
       "parameters": {
@@ -51,11 +52,12 @@
           "id": "WwopN0c608DpXot3",
           "name": "Header Auth account"
         }
-      }
+      },
+      "notes": "Reads playbooks/<type>.md from the repo."
     },
     {
       "parameters": {
-        "jsCode": "const j = $input.first().json;\nif (typeof j.playbook === 'string' && j.playbook.trim()) return [{ json: { playbook: j.playbook } }];\nconst asked = $('Called by Nova').first().json.type;\nreturn [{ json: { playbook: 'No playbook for \"' + asked + '\". Available types: proposal, brs.' } }];"
+        "jsCode": "// Return the playbook text to Nova, or say which types exist.\nconst j = $input.first().json;\nif (typeof j.playbook === 'string' && j.playbook.trim()) return [{ json: { playbook: j.playbook } }];\nconst asked = $('Called by Nova').first().json.type;\nreturn [{ json: { playbook: 'No playbook for \"' + asked + '\". Available types: proposal, brs.' } }];"
       },
       "id": "d0c0a1b2-0003-4c3d-8e5f-60718293a4b3",
       "name": "Playbook",

@@ -16,13 +16,13 @@ test('normalize strips punctuation and case', () => {
   assert.equal(normalize("  I'm   here!! "), 'im here');
 });
 
-test('in-place rewrites of one node commit once, with the final text (observed sequence)', () => {
+test('in-place rewrites of one node commit once, with the final text', () => {
   const { t, out } = setup();
   const sp = 'Sam Naidoo';
   t.update([item('c1', sp, 'Testing testing 1-2')], 0);
   t.update([item('c1', sp, 'Testing, testing 1-2, testing')], 1000);
   t.update([item('c1', sp, 'Testing, testing 1-2, testing, testing.')], 2000);
-  t.tick(3000);
+  t.tick(3000); // only 1 s since last change
   assert.equal(out.length, 0);
   t.tick(2000 + IDLE);
   assert.deepEqual(out.map((l) => l.text), ['Testing, testing 1-2, testing, testing.']);
@@ -62,7 +62,7 @@ test('punctuation-only rewrite after commit is not emitted again', () => {
 test('extension after commit emits only the new words', () => {
   const { t, out } = setup();
   t.update([item('c1', 'A', 'we should ship')], 0);
-  t.update([item('c1', 'A', 'we should ship'), item('c2', 'B', 'ok')], 100);
+  t.update([item('c1', 'A', 'we should ship'), item('c2', 'B', 'ok')], 100); // speaker change commits A early
   t.update([item('c1', 'A', 'we should ship it on Friday'), item('c2', 'B', 'ok')], 500);
   t.flush();
   assert.deepEqual(out.map((l) => `${l.speaker}:${l.text}`), ['A:we should ship', 'B:ok', 'A:it on Friday']);

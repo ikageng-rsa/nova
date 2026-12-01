@@ -6,18 +6,22 @@ import { clickFirst, dumpDebug, findVisible, withTimeout } from './join';
 import { log } from './log';
 import { selectors } from './selectors';
 
+/** Posts queued messages in the meeting chat, one at a time; never throws. */
 export class ChatSender {
   private queue: string[] = [];
   private busy = false;
   private lastSentAt = 0;
+  /** Set once we've learned chat is not usable in this meeting. */
   unavailable: string | null = null;
 
   constructor(
     private readonly page: Page,
     private readonly cfg: Config,
+    /** Called after a message is confirmed in the chat. */
     private readonly onSent?: (text: string, at: Date) => void,
   ) {}
 
+  /** Queue a message; returns immediately. */
   post(text: string): void {
     if (this.unavailable) {
       log.warn(`chat unavailable (${this.unavailable}); not posting: ${JSON.stringify(text)}`);
@@ -45,6 +49,7 @@ export class ChatSender {
     }
   }
 
+  /** Open the chat pane if the compose box isn't already visible. */
   async ensureOpen(): Promise<boolean> {
     if (await findVisible(this.page, selectors.chat.compose)) return true;
     const opened = await clickFirst(this.page, selectors.chat.openButton, 'Chat button', 3_000).catch(() => null);
@@ -53,6 +58,7 @@ export class ChatSender {
       await dumpDebug(this.page, this.cfg, 'chat-no-button');
       return false;
     }
+    // The panel loads slowly on first open; toggle it once halfway
     const started = Date.now();
     let retoggled = false;
     while (Date.now() - started < this.cfg.chatOpenTimeoutMs) {
@@ -76,6 +82,7 @@ export class ChatSender {
     return false;
   }
 
+  /** Type and send one message, then confirm it shows up in the chat. */
   private async send(text: string): Promise<boolean> {
     try {
       if (!(await this.ensureOpen())) return false;
@@ -97,6 +104,7 @@ export class ChatSender {
     }
   }
 
+  /** True once the text appears on the page outside the compose box. */
   private async appeared(text: string): Promise<boolean> {
     const needle = text.slice(0, 60);
     for (let i = 0; i < 20; i++) {
@@ -123,7 +131,9 @@ export class ChatSender {
   }
 }
 
+/** --chat-discover: list chat-related elements so the selectors can be confirmed. */
 export async function discoverChat(page: Page, cfg: Config, label: string): Promise<void> {
+  // No named functions in evaluate: tsx would wrap them in a helper the page lacks
   const found = await page.evaluate(() => {
     const picked: Array<[Element, string]> = [];
     document.querySelectorAll('[contenteditable="true"], textarea, [role="textbox"]').forEach((e) => picked.push([e, 'editable']));

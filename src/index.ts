@@ -24,6 +24,7 @@ function exitCode(r: SessionResult): number {
   }
 }
 
+/** Ctrl+C / SIGTERM handling: first signal stops cleanly, second exits at once. */
 function onStopSignal(handler: (why: string) => void): void {
   let stopping = false;
   const fire = (why: string) => {
@@ -38,6 +39,7 @@ function onStopSignal(handler: (why: string) => void): void {
   process.on('SIGTERM', () => fire('SIGTERM'));
 }
 
+/** `npm start`: join MEETING_URL once. */
 async function runOnce(cfg: Config): Promise<number> {
   const session = new MeetingSession(cfg, { meetingUrl: cfg.meetingUrl });
   onStopSignal((why) => session.stop(why));
@@ -46,6 +48,7 @@ async function runOnce(cfg: Config): Promise<number> {
   return exitCode(result);
 }
 
+/** `npm run serve`: HTTP join service for the calendar flow. */
 async function serve(cfg: Config): Promise<number> {
   const loopback = ['127.0.0.1', 'localhost', '::1'].includes(cfg.service.host);
   if (!loopback && !cfg.service.token) {

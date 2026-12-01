@@ -1,14 +1,9 @@
+/**
+ * Every selector and text matcher the bot uses. Each entry lists fallbacks tried in order; entries
+ * under captions.dom run inside the page, so they must be plain CSS. *Text entries are regexes.
+ */
 
-export const verified = {
-  launcher: '2026-11-23' as false | string,
-  prejoin: '2026-11-23' as false | string,
-  lobby: '2026-11-23' as false | string,
-  inMeeting: '2026-11-23' as false | string,
-  captionsMenu: '2026-11-23' as false | string,
-  captionsDom: '2026-11-23' as false | string,
-  endStates: false as false | string,
-};
-
+/** Added to the meeting link to skip the app launcher; JOIN_EXPERIENCE adds lightExperience. */
 export const launcherQueryParams: Record<string, string> = {
   msLaunch: 'false',
   type: 'meetup-join',
@@ -29,6 +24,7 @@ export const selectors = {
     text: [/continue on this browser/i, /join on the web instead/i, /open (in )?(the )?teams app/i],
   },
 
+  /** Dialogs that can appear before or on the pre-join screen. Clicked if visible. */
   dismissDialogs: [
     'button:has-text("Continue without audio or video")',
     'button:has-text("Dismiss")',
@@ -59,6 +55,7 @@ export const selectors = {
     ],
   },
 
+  /** Shown on the pre-join screen after clicking Join. */
   connecting: {
     text: [/^\s*Connecting\s*(\.\.\.|…)?\s*$/im],
   },
@@ -73,6 +70,7 @@ export const selectors = {
   },
 
   inMeeting: {
+    /** Any of these visible means we are in the call. */
     markers: [
       '#hangup-button',
       'button[data-tid="hangup-main-btn"]',
@@ -80,7 +78,9 @@ export const selectors = {
       'button[aria-label="Leave"]',
       'button[aria-label^="Leave" i]',
     ],
+    /** Participant count on the People button, the bot included. */
     participantCount: ['#roster-button [data-tid="roster-button-tile"]', '[data-tid="roster-button-tile"]'],
+    /** The People button; it has no count badge when the bot is alone. */
     peopleButton: ['#roster-button', 'button[aria-label="People"]'],
     leaveButton: [
       '#hangup-button',
@@ -92,6 +92,7 @@ export const selectors = {
   },
 
   captionsMenu: {
+    /** A direct toolbar button, if the UI has one. */
     directToggle: ['#closed-captions-button', 'button[aria-label*="live captions" i]'],
     moreButton: [
       '#callingButtons-showMoreBtn',
@@ -112,6 +113,7 @@ export const selectors = {
       '[role="menuitemcheckbox"]:has-text("live captions")',
       '[role="menuitem"]:has-text("live captions")',
     ],
+    /** Caption settings gear > Meeting spoken language > a row per language code. */
     captionSettingsButton: [
       'button[data-tid="closed-captions-settings-menu-trigger-button"]',
       'button[aria-label="Live Caption, Caption Settings"]',
@@ -121,11 +123,13 @@ export const selectors = {
       '[data-tid="captions-settings-redesign-spoken-language"]',
       '[role="menuitem"]:has-text("Meeting spoken language")',
     ],
+    /** `%CODE%` -> SPOKEN_LANGUAGE_CODE (e.g. en-gb), `%LANG%` -> SPOKEN_LANGUAGE label. */
     spokenLanguageOption: [
       '[role="menuitemradio"][data-tid="captions-settings-redesign-spoken-language-%CODE%"]',
       '[role="menuitemradio"]:has-text("%LANG%")',
     ],
     confirmButton: ['button:has-text("Update")', 'button:has-text("Confirm")', 'button:has-text("Change")'],
+    /** The video gallery (data-tid="only-videos-wrapper") also has role=menu; exclude it. */
     openMenu: ['[role="menu"]:not([data-tid="only-videos-wrapper"])'],
   },
 
@@ -144,11 +148,14 @@ export const selectors = {
       'button[aria-label^="Send" i]',
       'button[title^="Send" i]',
     ],
+    /** Text that means guests can't chat in this meeting. */
     disabledText: [/chat (is|has been) (disabled|turned off)/i, /you can't (send messages|chat)/i, /only .* can chat/i],
   },
 
   captions: {
+    /** Plain CSS only: these run inside the page. */
     dom: {
+      // The list is virtualised: off-screen lines leave the DOM, and Teams rewrites text in place.
       placeholder: ['[data-tid="closed-caption-default-text"]'],
       list: ['[data-tid="closed-caption-v2-virtual-list-content"]'],
       container: [
@@ -156,9 +163,12 @@ export const selectors = {
         '[data-tid="closed-captions-renderer"]',
         '[data-tid="closed-caption-v2-window-wrapper"]',
       ],
+      /** One element per caption line. */
       text: ['[data-tid="closed-caption-text"]'],
+      /** Speaker name; looked up in the nearest ancestor of a text element that contains one. */
       speaker: ['[data-tid="author"]', '.ui-chat__message__author'],
     },
+    /** Attributes listed by --snapshot-only discovery. */
     discoveryPattern: /caption|subtitle|transcript/i,
   },
 
@@ -182,6 +192,7 @@ export const selectors = {
       /sign in to join this meeting/i,
       /your browser (isn't|is not) supported/i,
     ],
+    /** Stop if the guest flow lands on sign-in. */
     signInHosts: ['login.microsoftonline.com', 'login.live.com'],
     errorText: [/something went wrong/i, /we ran into a problem/i],
   },

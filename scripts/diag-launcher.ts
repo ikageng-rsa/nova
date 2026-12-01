@@ -1,3 +1,5 @@
+﻿// Diagnostic: does "Continue on this browser" leave the launcher?
+// usage: tsx scripts/diag-launcher.ts <raw|params> <ua|noua> <chromium|msedge>
 import 'dotenv/config';
 import { chromium } from 'playwright';
 import { buildJoinUrl } from '../src/join';

@@ -1,15 +1,18 @@
+# Keeps the join service running, restarting it when it exits; logs to debug/serve.log.
 $ErrorActionPreference = 'Continue'
 $repo = Split-Path -Parent $PSScriptRoot
 Set-Location $repo
 New-Item -ItemType Directory -Force (Join-Path $repo 'debug') | Out-Null
 $log = Join-Path $repo 'debug\serve.log'
 
+# A job object ends the service and its browser when this script ends.
 Add-Type -TypeDefinition @'
 using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
 public static class NovaJob {
+  // Stopping the task ends the parent console, not this script
   public static void ExitWithParent(int parentId) {
     Process parent;
     try { parent = Process.GetProcessById(parentId); } catch { return; }
@@ -38,11 +41,13 @@ $inJob = [NovaJob]::KillChildrenWithMe()
 $parentId = (Get-CimInstance Win32_Process -Filter "ProcessId = $PID").ParentProcessId
 [NovaJob]::ExitWithParent([int]$parentId)
 
+# One wrapper at a time
 $older = @(Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" |
   Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like '*serve-forever.ps1*' })
 foreach ($p in $older) { taskkill /F /PID $p.ProcessId 2>$null | Out-Null }
 if ($older.Count) { Start-Sleep -Seconds 3 }
 
+# End a service left by an earlier wrapper
 function Stop-LeftoverService {
   $left = @(Get-CimInstance Win32_Process -Filter "Name = 'cmd.exe'" |
     Where-Object { $_.CommandLine -like '*tsx src/index.ts --serve*' -and $_.CommandLine -like "*$log*" })
@@ -57,6 +62,7 @@ if ($left) { Add-Content -Path $log -Value "$(Get-Date -Format o) ended leftover
 
 while ($true) {
   Add-Content -Path $log -Value "$(Get-Date -Format o) starting join service"
+  # cmd keeps the log UTF-8
   cmd /c "npx tsx src/index.ts --serve >> `"$log`" 2>&1"
   Add-Content -Path $log -Value "$(Get-Date -Format o) join service exited with code $LASTEXITCODE; restarting in 15s"
   Start-Sleep -Seconds 15

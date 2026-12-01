@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join as pathJoin } from 'node:path';
 import type { Config } from './config';
 import { log } from './log';
-import { launcherQueryParams, selectors, verified, type SelectorList } from './selectors';
+import { launcherQueryParams, selectors, type SelectorList } from './selectors';
 
 export type JoinState =
   | 'LAUNCHER'
@@ -35,10 +35,13 @@ export interface Session {
   page: Page;
 }
 
+// debug dumps
+
 function stamp(): string {
   return new Date().toISOString().replace(/[:.]/g, '-');
 }
 
+/** Save a screenshot plus the HTML of every frame to ./debug[/sub]/<ts>-<label>.* */
 export async function dumpDebug(page: Page, cfg: Config, label: string, sub = ''): Promise<string> {
   const dir = sub ? pathJoin(cfg.debugDir, sub) : cfg.debugDir;
   mkdirSync(dir, { recursive: true });
@@ -63,6 +66,9 @@ export async function dumpDebug(page: Page, cfg: Config, label: string, sub = ''
   return base;
 }
 
+// helpers
+
+/** Resolves `p`, or `fallback` after `ms`, so a hung page can't block the caller. */
 export function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
   let t: NodeJS.Timeout;
   return Promise.race([
@@ -73,6 +79,7 @@ export function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<
   ]).finally(() => clearTimeout(t));
 }
 
+/** Find the first visible element across all frames matching any selector in the list. */
 export async function findVisible(page: Page, list: SelectorList) {
   for (const sel of list) {
     for (const frame of page.frames()) {
@@ -108,6 +115,8 @@ async function visibleText(page: Page): Promise<string> {
 
 const anyMatch = (text: string, res: RegExp[]) => res.find((r) => r.test(text));
 
+// URL + launch
+
 export function buildJoinUrl(raw: string, experience: 'web' | 'light' = 'web'): string {
   const url = new URL(raw);
   for (const [k, v] of Object.entries(launcherQueryParams)) url.searchParams.set(k, v);
@@ -115,6 +124,7 @@ export function buildJoinUrl(raw: string, experience: 'web' | 'light' = 'web'): 
   return url.toString();
 }
 
+/** The anonymous web join URL the launcher builds; used as a fallback. */
 export function directWebJoinUrl(raw: string): string {
   const u = new URL(raw);
   return `${u.origin}/v2/?meetingjoin=true#${u.pathname}${u.search}${u.search ? '&' : '?'}anon=true`;
@@ -134,6 +144,7 @@ export async function launch(cfg: Config): Promise<Session> {
       '--use-fake-device-for-media-stream',
       '--mute-audio',
       ...(cfg.disableHttp2 ? ['--disable-http2', '--disable-quic'] : []),
+      // Off-screen window, kept from being throttled as occluded
       ...(cfg.browserMode === 'hidden'
         ? ['--window-position=-32000,-32000', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling']
         : []),
@@ -161,10 +172,13 @@ export async function launch(cfg: Config): Promise<Session> {
   });
   log.info(`browser: Chromium ${browser.version()} ${cfg.browserMode.toUpperCase()}`);
   log.info(`user agent: ${cfg.userAgent}`);
-  if (cfg.disableHttp2) log.info('HTTP/2 and QUIC disabled (DISABLE_HTTP2=true; works around CDN stalls seen on this network)');
+  if (cfg.disableHttp2) log.info('HTTP/2 and QUIC disabled');
   return { browser, context, page };
 }
 
+// state detection
+
+/** Detect the current state; a hung page reads as UNKNOWN after 8 s instead of blocking. */
 export function detectState(page: Page): Promise<JoinState> {
   return withTimeout(detectStateInner(page), 8_000, 'UNKNOWN' as JoinState);
 }
@@ -174,6 +188,7 @@ async function detectStateInner(page: Page): Promise<JoinState> {
   const text = await visibleText(page);
   const es = selectors.endStates;
 
+  // Lobby first: the lobby screen can show a Leave button
   if (anyMatch(text, selectors.lobby.text)) return 'LOBBY';
   if (await findVisible(page, selectors.inMeeting.markers)) return 'IN_MEETING';
   if (anyMatch(text, es.deniedText)) return 'DENIED';
@@ -193,6 +208,7 @@ async function detectStateInner(page: Page): Promise<JoinState> {
   return 'UNKNOWN';
 }
 
+/** Reads on/off from aria-checked / aria-pressed / checked. Returns null if unknown. */
 async function toggleIsOn(page: Page, list: SelectorList): Promise<{ on: boolean | null; sel: string } | null> {
   const hit = await findVisible(page, list);
   if (!hit) return null;
@@ -256,6 +272,7 @@ async function fillPrejoin(page: Page, cfg: Config): Promise<boolean> {
   try {
     clicked = await clickFirst(page, selectors.prejoin.joinButton, 'Join button', 5_000);
   } catch (e) {
+    // A slow click usually went through; the join loop clicks again if Join stays enabled
     log.warn(`Join click did not finish (${(e as Error).message.split('\n')[0]}); assuming it went through and watching the meeting state`);
     return true;
   }
@@ -267,6 +284,9 @@ async function fillPrejoin(page: Page, cfg: Config): Promise<boolean> {
   return true;
 }
 
+// join flow
+
+/** Runs the join state machine until IN_MEETING; throws JoinError for any terminal state. */
 export async function joinMeeting(page: Page, cfg: Config): Promise<void> {
   const url = buildJoinUrl(cfg.meetingUrl, cfg.joinExperience);
   log.info(`opening meeting link (browser join params added, experience=${cfg.joinExperience})`);
@@ -335,7 +355,6 @@ export async function joinMeeting(page: Page, cfg: Config): Promise<void> {
         }
         break;
       case 'IN_MEETING':
-        if (!verified.inMeeting) log.warn('in-meeting markers are UNVERIFIED; confirm against debug/states/*IN_MEETING*');
         log.info('admitted: in the meeting');
         return;
       case 'DENIED':
@@ -344,6 +363,7 @@ export async function joinMeeting(page: Page, cfg: Config): Promise<void> {
       case 'LEFT':
         throw new JoinError(state, `join ended with state ${state}`);
       case 'SIGNIN_REQUIRED':
+        // Reload once, then stop; the bot never signs in
         await dumpDebug(page, cfg, 'signin-required');
         if (signinReloads < 1) {
           signinReloads++;
@@ -361,6 +381,7 @@ export async function joinMeeting(page: Page, cfg: Config): Promise<void> {
         throw new JoinError('BLOCKED', 'Teams blocked or refused this browser. Not attempting any workaround; stopping.');
       case 'ERROR':
       case 'UNKNOWN':
+        // Slow loads are normal; reload once after loadPatienceMs
         if (!stuckSince) stuckSince = Date.now();
         if (Date.now() - stuckSince > cfg.loadPatienceMs && reloads < 1) {
           reloads++;
@@ -374,6 +395,7 @@ export async function joinMeeting(page: Page, cfg: Config): Promise<void> {
     }
     if (state !== 'UNKNOWN' && state !== 'ERROR') stuckSince = 0;
 
+    // Lobby time doesn't count towards the join timeout
     const elapsed = Date.now() - started - (lobbySince ? Date.now() - lobbySince : 0);
     if (!lobbySince && elapsed > cfg.joinTimeoutMs) {
       await dumpDebug(page, cfg, `join-timeout-${state}`);
@@ -383,10 +405,13 @@ export async function joinMeeting(page: Page, cfg: Config): Promise<void> {
   }
 }
 
+// captions UI
+
 export async function captionContainerVisible(page: Page): Promise<boolean> {
   return !!(await findVisible(page, selectors.captions.dom.container));
 }
 
+/** Press Escape until no menu is open (submenus need one press per level). */
 async function closeMenus(page: Page): Promise<void> {
   for (let i = 0; i < 4; i++) {
     if (!(await findVisible(page, selectors.captionsMenu.openMenu))) return;
@@ -396,6 +421,7 @@ async function closeMenus(page: Page): Promise<void> {
   if (await findVisible(page, selectors.captionsMenu.openMenu)) log.warn('a menu is still open after 4 x Escape');
 }
 
+/** Turn on live captions through the UI. Returns true once the caption container is visible. */
 export async function enableCaptions(page: Page, cfg: Config): Promise<boolean> {
   const m = selectors.captionsMenu;
   if (await captionContainerVisible(page)) {
@@ -442,7 +468,6 @@ export async function enableCaptions(page: Page, cfg: Config): Promise<boolean> 
       if (await captionContainerVisible(page)) {
         await closeMenus(page);
         log.info('captions ON (caption container visible)');
-        if (!verified.captionsDom) log.warn('caption DOM selectors are UNVERIFIED; run with --snapshot-only to confirm');
         return true;
       }
       await page.waitForTimeout(500);
@@ -459,6 +484,7 @@ export async function enableCaptions(page: Page, cfg: Config): Promise<boolean> 
   return false;
 }
 
+/** Best effort: set the spoken language. Logs exactly how far it got. */
 export async function setSpokenLanguage(page: Page, cfg: Config): Promise<boolean> {
   const m = selectors.captionsMenu;
   const lang = cfg.spokenLanguage;
@@ -515,6 +541,7 @@ export async function setSpokenLanguage(page: Page, cfg: Config): Promise<boolea
   }
 }
 
+/** Parse the People badge text ("3", " 12 ") into a count; null if it isn't a plain number. */
 export function parseParticipantCount(text: string | null | undefined): number | null {
   const t = (text ?? '').trim();
   if (!/^\d{1,4}$/.test(t)) return null;
@@ -522,10 +549,13 @@ export function parseParticipantCount(text: string | null | undefined): number |
 }
 
 export interface ParticipantReading {
+  /** Participants including the bot, or null if unknown. */
   count: number | null;
+  /** How it was read: the badge number, or inferred from the badge being hidden. */
   source: 'badge' | 'badge-hidden' | 'unknown';
 }
 
+/** Reads the participant count; no badge on a visible People button means alone. */
 export async function participantCount(page: Page): Promise<ParticipantReading> {
   const hit = await findVisible(page, selectors.inMeeting.participantCount);
   if (hit) {

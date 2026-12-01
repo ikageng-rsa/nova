@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { MeetingMeta, SessionInfo, SessionResult } from './session';
 import { docxFilename } from './docx';
 
+/** What the server needs from a session (MeetingSession implements this). */
 export interface SessionLike {
   readonly id: string;
   readonly meta: MeetingMeta;
@@ -11,17 +12,22 @@ export interface SessionLike {
 }
 
 export interface JoinServerOptions {
+  /** Shared secret; when set, requests need `Authorization: Bearer <token>` or `X-Bot-Token`. */
   token: string;
   maxSessions: number;
   createSession(meta: MeetingMeta): SessionLike;
+  /** Called once per session with its result (e.g. post to n8n). */
   onEnded(result: SessionResult): Promise<unknown>;
+  /** Markdown -> .docx for n8n's document flow (POST /render-docx). */
   renderDocx?(markdown: string, meta: { title: string; subtitle?: string; date?: string; version?: string }): Promise<Buffer>;
+  /** Document playbook by type (GET /playbooks/:type); null when there is none. */
   playbook?(type: string): string | null;
   log: { info(...a: unknown[]): void; warn(...a: unknown[]): void };
 }
 
 const TEAMS_HOSTS = ['teams.microsoft.com', 'teams.live.com', 'teams.cloud.microsoft'];
 
+/** Validate and normalise a POST /join body. Returns an error message or the meta. */
 export function parseJoinBody(body: unknown): MeetingMeta | string {
   if (!body || typeof body !== 'object') return 'body must be a JSON object';
   const b = body as Record<string, unknown>;
@@ -62,6 +68,16 @@ function send(res: ServerResponse, status: number, body: unknown): void {
   res.end(JSON.stringify(body));
 }
 
+/**
+ * HTTP join service. Endpoints:
+ *   GET  /health                  -> { ok, active, max }
+ *   POST /join                    -> 202 { sessionId } (200 { sessionId, existing: true } if already in it)
+ *   GET  /sessions                -> { active: SessionInfo[], recent: SessionInfo[] }
+ *   GET  /sessions/:id            -> SessionInfo
+ *   POST /sessions/:id/leave      -> 202 { sessionId }
+ *   POST /render-docx             -> .docx file from { markdown, title, subtitle?, date?, version?, filename? }
+ *   GET  /playbooks/:type         -> the document playbook as text/markdown (404 if none)
+ */
 export function createJoinServer(opts: JoinServerOptions): {
   server: Server;
   active: Map<string, SessionLike>;
@@ -110,6 +126,7 @@ export function createJoinServer(opts: JoinServerOptions): {
       if (req.method === 'POST' && path === '/join') {
         const meta = parseJoinBody(await readJson(req));
         if (typeof meta === 'string') return send(res, 400, { error: meta });
+        // The calendar flow may fire more than once for the same meeting.
         for (const s of active.values()) {
           const same = (meta.eventId && s.meta.eventId === meta.eventId) || s.meta.meetingUrl === meta.meetingUrl;
           if (same) return send(res, 200, { sessionId: s.id, existing: true });

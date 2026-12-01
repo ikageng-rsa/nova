@@ -1,10 +1,13 @@
 import type { WakeRequest } from './wake';
 
+/** Turns a wake-word request into the reply posted in the meeting chat. */
 export interface RequestHandler {
   readonly name: string;
+  /** The text to post in the meeting chat, or null to post nothing. */
   handle(req: WakeRequest): Promise<string | null>;
 }
 
+/** Confirms the request was heard correctly (no agent). */
 export class AckHandler implements RequestHandler {
   readonly name = 'ack';
   async handle(req: WakeRequest): Promise<string | null> {
@@ -14,25 +17,34 @@ export class AckHandler implements RequestHandler {
 
 export interface N8nOptions {
   url: string;
+  /** Sent as the X-Bot-Token header. */
   token: string;
   timeoutMs: number;
+  /** Identifies the meeting; also the agent's memory key. */
   meeting: string;
   botName: string;
 }
 
+/** What the bot POSTs to n8n. */
 export interface N8nPayload {
   meeting: string;
   speaker: string;
+  /** The words after the name (may be empty). */
   request: string;
+  /** Everything the speaker said, name included. */
   said: string;
+  /** What the captions heard as the wake word. */
   heard: string;
   ts: string;
+  /** "Speaker: text" lines before the request, oldest first. */
   context: string[];
   contextSince: 'start' | 'previous';
   omitted: number;
+  /** The prompt for the agent, built from the fields above. */
   message: string;
 }
 
+/** Builds the agent prompt for one in-meeting request. */
 export function buildAgentMessage(p: Omit<N8nPayload, 'message'>): string {
   return [
     `Your name was just heard in a Microsoft Teams meeting. ${p.speaker} said: "${p.said}"`,
@@ -60,6 +72,7 @@ export function buildAgentMessage(p: Omit<N8nPayload, 'message'>): string {
     .join('\n');
 }
 
+/** Sends the request to n8n and posts the message when the agent replies. */
 export class N8nHandler implements RequestHandler {
   readonly name = 'n8n';
   constructor(private readonly opts: N8nOptions) {}
@@ -102,6 +115,7 @@ export class N8nHandler implements RequestHandler {
   }
 }
 
+/** Strips Markdown, which Teams chat would show literally. */
 export function toPlainChat(text: string): string {
   return text
     .split('\n')
@@ -119,6 +133,7 @@ export function toPlainChat(text: string): string {
     .trim();
 }
 
+/** Reads `{ "reply", "message" }` from the response; plain text counts as a reply. */
 export function parseAgentReply(body: string): { reply: boolean; message: string } {
   const decision = (v: unknown): { reply: boolean; message: string } | null => {
     if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
@@ -133,6 +148,7 @@ export function parseAgentReply(body: string): { reply: boolean; message: string
       const d = decision(JSON.parse(unfenced));
       if (d) return d;
     } catch {
+      /* not JSON: plain text */
     }
     return { reply: !!unfenced, message: unfenced };
   };
@@ -141,10 +157,12 @@ export function parseAgentReply(body: string): { reply: boolean; message: string
     const d = decision(Array.isArray(json) ? json[0] : json);
     if (d) return d;
   } catch {
+    /* not JSON */
   }
   return fromText(parseReply(body));
 }
 
+/** Accepts {"reply": "..."}, [{"reply": "..."}] (n8n "all items"), or plain text. */
 export function parseReply(body: string): string {
   const text = body.trim();
   if (!text) return '';

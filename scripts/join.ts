@@ -1,3 +1,5 @@
+// Ask the running join service (npm run serve) to join a meeting, like the calendar flow will.
+// usage: npm run join -- "<teams meeting link>" [eventId]
 import 'dotenv/config';
 
 const [meetingUrl, eventId] = process.argv.slice(2);

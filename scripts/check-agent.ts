@@ -1,3 +1,5 @@
+// Send one wake request to the configured handler (n8n) without joining a meeting.
+// usage: tsx scripts/check-agent.ts "<request>" [speaker]
 import { loadConfig } from '../src/config';
 import { AckHandler, N8nHandler, type RequestHandler } from '../src/handler';
 

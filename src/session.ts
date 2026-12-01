@@ -22,11 +22,14 @@ import {
   type Session as Browser,
 } from './join';
 
+/** What the bot needs to join; n8n looks up the rest of the invite by eventId. */
 export interface MeetingMeta {
   meetingUrl: string;
+  /** Calendar event id, returned when the session ends and used to avoid double joins. */
   eventId?: string;
 }
 
+/** Short stable hash (cyrb53, base 36), the same one the n8n workflows use. */
 export function shortHash(str: string): string {
   let h1 = 0xdeadbeef;
   let h2 = 0x41c6ce57;
@@ -40,15 +43,18 @@ export function shortHash(str: string): string {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
 
+/** The agent's memory key: per calendar event, else per meeting link. */
 export function meetingMemoryKey(meta: MeetingMeta): string {
   const id = meta.eventId?.trim() || meta.meetingUrl.split('?')[0].replace(/\/+$/, '').toLowerCase();
   return `chat-${shortHash(id)}`;
 }
 
+/** A transcript line; `source: "chat"` marks the bot's own chat replies. */
 export type TranscriptLine = CommittedLine & { source?: 'chat' };
 
 export type SessionStatus = 'starting' | 'joining' | 'in_meeting' | 'leaving' | 'ended';
 
+/** Why the session ended: a JoinError state, a watch result, or ERROR. */
 export type EndReason =
   | 'ALONE'
   | 'STOP'
@@ -62,11 +68,13 @@ export type EndReason =
   | 'ERROR'
   | string;
 
+/** POSTed to n8n when the session ends; n8n joins it to the invite via eventId. */
 export interface SessionResult {
   sessionId: string;
   eventId?: string;
   meetingUrl: string;
   botName: string;
+  /** True if the bot got into the meeting (whatever happened after). */
   joined: boolean;
   endReason: EndReason;
   error?: string;
@@ -74,10 +82,12 @@ export interface SessionResult {
   joinedAt?: string;
   endedAt: string;
   transcriptPath?: string;
+  /** Spoken lines (captions) and the bot's own chat replies, in order. */
   transcript: TranscriptLine[];
   wakeRequests: number;
 }
 
+/** Public view of a session for GET /sessions. */
 export interface SessionInfo {
   sessionId: string;
   status: SessionStatus;
@@ -90,6 +100,7 @@ export interface SessionInfo {
 
 const shortId = () => randomUUID().slice(0, 8);
 
+/** One bot instance in one meeting: launch, join, capture, answer, leave. */
 export class MeetingSession {
   readonly id = shortId();
   readonly startedAt = new Date();
@@ -115,6 +126,7 @@ export class MeetingSession {
     return this.stopReason !== null;
   }
 
+  /** Ask the session to leave the meeting cleanly. */
   stop(why: string): void {
     if (this.stopReason !== null) return;
     this.stopReason = why;
@@ -138,6 +150,7 @@ export class MeetingSession {
     return Promise.race([new Promise((r) => setTimeout(r, ms)), this.stopPromise]);
   }
 
+  /** Runs the whole session; never throws. */
   async run(): Promise<SessionResult> {
     const cfg = this.cfg;
     let browser: Browser | null = null;
@@ -163,6 +176,7 @@ export class MeetingSession {
       this.status = 'in_meeting';
       this.joinedAt = new Date();
 
+      // A slow page can swallow the first attempt
       let on = false;
       for (let attempt = 1; attempt <= 3 && !on; attempt++) {
         if (attempt > 1) {
@@ -183,6 +197,7 @@ export class MeetingSession {
         return this.result(endReason, wakeRequests, writer, error);
       }
 
+      // Replies aren't in the captions, so record them in the transcript and wake context
       let onReplySent: (text: string, at: Date) => void = () => {};
       const chat = new ChatSender(page, cfg, (text, at) => onReplySent(text, at));
 
@@ -270,6 +285,7 @@ export class MeetingSession {
       });
       await capture.start();
 
+      // Open the chat early; it loads slowly
       if (wake && cfg.chatReplies) {
         void chat
           .ensureOpen()
@@ -329,6 +345,7 @@ export class MeetingSession {
     };
   }
 
+  /** Polls until a stop (STOP), being alone (ALONE), or 3 polls out of the meeting (that state). */
   private async watch(page: Page): Promise<EndReason> {
     const cfg = this.cfg;
     let notIn = 0;
@@ -384,14 +401,19 @@ export class MeetingSession {
   }
 }
 
+// Session-ended hand-off to n8n
+
 export interface SessionEndedOptions {
   url: string;
   token: string;
   timeoutMs: number;
+  /** Attempts in total (1 = no retry). */
   attempts: number;
+  /** Base delay between attempts (doubles each time). */
   retryDelayMs: number;
 }
 
+/** Saves the result as <file>.session.json and POSTs it to n8n with retries; never throws. */
 export async function reportSessionEnded(result: SessionResult, opts: SessionEndedOptions | null, outputDir: string): Promise<boolean> {
   const file = result.transcriptPath
     ? result.transcriptPath.replace(/\.jsonl$/, '.session.json')
@@ -428,6 +450,9 @@ export async function reportSessionEnded(result: SessionResult, opts: SessionEnd
   return false;
 }
 
+// --snapshot-only selector discovery
+
+/** Lists elements that look caption-related, to help pick real selectors from a live page. */
 async function discoverCaptionCandidates(page: Page, cfg: Config, n: number): Promise<void> {
   const pattern = selectors.captions.discoveryPattern.source;
   const found = await page.evaluate((src) => {
@@ -478,6 +503,7 @@ async function captionListText(page: Page): Promise<string> {
     .catch(() => '');
 }
 
+/** Stay in the meeting and snapshot the DOM until captions appear (see --snapshot-only). */
 async function snapshotLoop(page: Page, cfg: Config, s: MeetingSession): Promise<void> {
   log.info(`SNAPSHOT MODE: unmute and speak in the meeting. Waiting up to ${cfg.snapshotSeconds}s for caption text.`);
   const end = Date.now() + cfg.snapshotSeconds * 1000;

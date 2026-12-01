@@ -1,3 +1,5 @@
+// Render a sample BRS to output/ to preview the .docx styling.
+// usage: npx tsx scripts/render-sample.ts
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { markdownToDocx } from '../src/docx';
 

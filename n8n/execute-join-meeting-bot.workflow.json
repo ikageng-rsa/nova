@@ -12,7 +12,8 @@
       "position": [
         0,
         0
-      ]
+      ],
+      "notes": "One meeting per execution: { eventId, summary, start, meetingUrl, joinAt }."
     },
     {
       "parameters": {
@@ -60,7 +61,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const teamsLink = (ev) => {\n  const text = [ev.location, ev.description, JSON.stringify(ev.conferenceData || {})].join('\\n').replace(/&amp;/g, '&');\n  const m = text.match(/https:\\/\\/teams\\.(?:microsoft\\.com|live\\.com|cloud\\.microsoft)\\/(?:meet\\/\\d+(?:\\?p=[\\w-]+)?|l\\/meetup-join\\/[^\\s\"<>]+)/i);\n  return m ? m[0] : null;\n};\n\nconst plan = $('Wait until just before it starts').last().json;\nconst ev = $input.first().json;\nconst JOIN_EARLY_MS = 2 * 60e3;\nconst now = Date.now();\nconst skip = (reason) => [{ json: { ...plan, action: 'skip', reason } }];\n\nif (!ev || ev.error || !ev.id || ev.status === 'cancelled') return skip('cancelled or removed');\nif (!(ev.attendees || []).some((a) => a.self && a.responseStatus === 'accepted')) return skip('Nova has not accepted the invite');\nconst meetingUrl = teamsLink(ev) || plan.meetingUrl;\nif (!ev.start?.dateTime) return skip('no start time');\nconst start = Date.parse(ev.start.dateTime);\nconst end = Date.parse(ev.end?.dateTime || ev.start.dateTime);\nif (end <= now) return skip('already over');\nconst joinAt = start - JOIN_EARLY_MS;\nif (joinAt - now > 60e3) {\n  return [{ json: { ...plan, meetingUrl, start: new Date(start).toISOString(), joinAt: new Date(joinAt).toISOString(), action: 'later' } }];\n}\nreturn [{ json: { ...plan, meetingUrl, action: 'join' } }];"
+        "jsCode": "// The Teams join link from the invite\nconst teamsLink = (ev) => {\n  const text = [ev.location, ev.description, JSON.stringify(ev.conferenceData || {})].join('\\n').replace(/&amp;/g, '&');\n  const m = text.match(/https:\\/\\/teams\\.(?:microsoft\\.com|live\\.com|cloud\\.microsoft)\\/(?:meet\\/\\d+(?:\\?p=[\\w-]+)?|l\\/meetup-join\\/[^\\s\"<>]+)/i);\n  return m ? m[0] : null;\n};\n\n// Re-check the invite: it may be cancelled, declined or moved\nconst plan = $('Wait until just before it starts').last().json;\nconst ev = $input.first().json;\nconst JOIN_EARLY_MS = 2 * 60e3;\nconst now = Date.now();\nconst skip = (reason) => [{ json: { ...plan, action: 'skip', reason } }];\n\nif (!ev || ev.error || !ev.id || ev.status === 'cancelled') return skip('cancelled or removed');\nif (!(ev.attendees || []).some((a) => a.self && a.responseStatus === 'accepted')) return skip('Nova has not accepted the invite');\nconst meetingUrl = teamsLink(ev) || plan.meetingUrl;\nif (!ev.start?.dateTime) return skip('no start time');\nconst start = Date.parse(ev.start.dateTime);\nconst end = Date.parse(ev.end?.dateTime || ev.start.dateTime);\nif (end <= now) return skip('already over');\nconst joinAt = start - JOIN_EARLY_MS;\nif (joinAt - now > 60e3) {\n  return [{ json: { ...plan, meetingUrl, start: new Date(start).toISOString(), joinAt: new Date(joinAt).toISOString(), action: 'later' } }];\n}\nreturn [{ json: { ...plan, meetingUrl, action: 'join' } }];"
       },
       "id": "e1a2b3c4-0008-4d5e-8f60-718293a4b508",
       "name": "Join, wait or skip",
@@ -187,7 +188,8 @@
           "id": "WwopN0c608DpXot3",
           "name": "Header Auth account"
         }
-      }
+      },
+      "notes": "Errors (bot offline, already in MAX_SESSIONS meetings) end only this meeting's execution."
     }
   ],
   "connections": {
